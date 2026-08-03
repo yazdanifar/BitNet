@@ -60,6 +60,10 @@ They achieve competitive performance on public benchmarks while maintaining exce
 
 ### MTEB v2 Evaluation Scores (16-bit embeddings)
 
+These model-card values are for the broader published MTEB v2 evaluation. Do
+not compare them directly with an `MTEB(eng, v2)` run; use the benchmark-scoped
+English references in the reproduction harness.
+
 | Model | Weights | Bitext | Classification | Clustering | Pair Class. | Reranking | Retrieval | STS | **Mean** |
 |---|---|---|---|---|---|---|---|---|---|
 | bitnet-embeddings-270m | 1.58-bit | 80.47 | 71.09 | 52.37 | 79.72 | 60.50 | 66.71 | 74.35 | **66.26** |
@@ -238,20 +242,20 @@ python3 utils/convert-bitnet-embedding-to-gguf.py \
   --outfile bitnet-embeddings-270m-i2_s.gguf
 
 # F16 conversion (for baseline comparison, does NOT require BitNet-trained models)
-# Can use standard FP16/BF16 teacher models directly
-# Output: ~1.11 GiB for 0.6B (595.78M params)
+# Use the public Harrier teacher models (bf16 safetensors)
+# Output: ~1.11 GiB for 0.6B
 python3 utils/convert-bitnet-embedding-to-gguf.py \
-  /path/to/multilingual-e5-0.6b-260311 \
+  /path/to/harrier-oss-v1-0.6b \
   --outtype f16 \
-  --outfile multilingual-e5-0.6b-f16.gguf
+  --outfile harrier-oss-v1-0.6b-f16.gguf
 
 python3 utils/convert-bitnet-embedding-to-gguf.py \
-  /path/to/multilingual-e5-270m-260311 \
+  /path/to/harrier-oss-v1-270m \
   --outtype f16 \
-  --outfile multilingual-e5-270m-f16.gguf
+  --outfile harrier-oss-v1-270m-f16.gguf
 ```
 
-> **Note:** `multilingual-e5-*` is the **teacher/baseline model** with standard float weights, used as the F16 performance reference. `bitnet-embeddings-*` is the **1-bit quantized student model** with ternary weights, converted to I2_S for efficient CPU inference. Benchmarking compares both to measure the throughput gain and quality trade-off.
+> **Note:** `microsoft/harrier-oss-v1-*` is the public **teacher/baseline** with standard float weights (F16 GGUF performance reference). Older internal notes may mention `multilingual-e5-*-260311`; treat those as legacy names for the same teacher lineage. `bitnet-embeddings-*` is the **1-bit quantized student** with ternary weights, converted to I2_S for efficient CPU inference. Benchmarking compares both to measure the throughput gain and quality trade-off.
 
 #### Tensor Type Summary
 
@@ -268,17 +272,159 @@ python3 utils/convert-bitnet-embedding-to-gguf.py \
 
 After conversion, verify that the I2_S GGUF model maintains accuracy compared to the original safetensors and F16 GGUF baselines.
 
-#### Accuracy Test Script
+#### Reproducing published MTEB teacher/student scores
+
+This repository now ships a harness to reproduce **task-wise MTEB quality**, **per-task wall/encode timing**, and **controlled CPU throughput**:
+
+| Script | Purpose |
+|---|---|
+| [`requirements-eval.txt`](../requirements-eval.txt) | Pinned evaluation Python deps (`mteb`, SentenceTransformers, …) |
+| [`utils/eval_mteb_embeddings.py`](../utils/eval_mteb_embeddings.py) | MTEB(eng, v2) quality + per-task timing |
+| [`utils/benchmark_embedding_speed.py`](../utils/benchmark_embedding_speed.py) | Harrier F16 vs BitNet I2_S `llama-bench` throughput |
+| [`utils/report_embedding_mteb.py`](../utils/report_embedding_mteb.py) | Consolidated CSV/JSON/Markdown report |
+| [`scripts/run_embedding_mteb_benchmark.sh`](../scripts/run_embedding_mteb_benchmark.sh) | End-to-end orchestrator |
+| [`assets/mteb_v2_eval_prompts.json`](../assets/mteb_v2_eval_prompts.json) | Official task instructions from the model cards |
+
+**Important public-artifact note:** Hugging Face currently publishes **Harrier teachers as safetensors** and **BitNet students as I2_S GGUF only**. The harness therefore evaluates:
+
+- Teacher quality via SentenceTransformers / HF (`microsoft/harrier-oss-v1-*`)
+- Student quality via `llama-embedding` on the public I2_S GGUF (`microsoft/bitnet-embedding-*`)
+- Optional student HF quality if you have a private/local safetensors dump (`--student-hf`)
+
+**Metric interpretation (do not conflate these):**
+
+1. **MTEB quality scores** — task main metrics / category means.
+2. **Task wall time** — full task runtime (dataset load + encode + scoring/search).
+3. **Encode texts/s & tokens/s** — adapter-measured embedding generation only.
+4. **`llama-bench` tokens/s** — synthetic CPU prefill throughput under fixed prompt lengths; this is the headline efficiency claim (e.g. 2.28× at pp128), not an MTEB number.
+
+##### Setup
+
+```bash
+# 1) Eval Python env
+python3 -m venv .venv-eval
+source .venv-eval/bin/activate
+pip install -U pip
+pip install -r requirements-eval.txt
+
+# 2) Build embedding CPU tools (required for student GGUF quality + speed)
+git submodule update --init --recursive
+cd 3rdparty/llama.cpp && git checkout release-bitnet-embedding-0.6b-270m && cd ../..
+cmake -S . -B build \
+  -DCMAKE_BUILD_TYPE=Release \
+  -DCMAKE_C_COMPILER=clang \
+  -DCMAKE_CXX_COMPILER=clang++ \
+  -DGGML_NATIVE=ON \
+  -DGGML_OPENMP=OFF \
+  -DLLAMA_BUILD_COMMON=ON \
+  -DLLAMA_BUILD_TOOLS=ON \
+  -DLLAMA_BUILD_EXAMPLES=ON
+cmake --build build --target llama-embedding llama-bench -j$(nproc)
+```
+
+##### Quick verification subset (recommended first)
+
+```bash
+./scripts/run_embedding_mteb_benchmark.sh \
+  --pair 0.6b \
+  --stage quality \
+  --quick \
+  --download \
+  --device cuda:0 \
+  --models-dir ./models \
+  --output-root ./eval_results
+```
+
+##### Full published English suite
+
+```bash
+./scripts/run_embedding_mteb_benchmark.sh \
+  --pair 0.6b \
+  --stage all \
+  --benchmark "MTEB(eng, v2)" \
+  --download \
+  --device cuda:0 \
+  --teacher-gguf ./models/harrier-oss-v1-0.6b-f16.gguf \
+  --student-gguf ./models/bitnet-embedding-0.6b/bitnet-embeddings-0.6b-bf16-i2_s.gguf \
+  --models-dir ./models \
+  --output-root ./eval_results
+```
+
+Direct Python invocations:
+
+```bash
+# Teacher HF quality
+python utils/eval_mteb_embeddings.py \
+  --model microsoft/harrier-oss-v1-0.6b \
+  --backend hf --role teacher --device cuda:0 \
+  --benchmark "MTEB(eng, v2)" \
+  --output-dir eval_results/teacher_0.6b
+
+# Student public GGUF quality
+python utils/eval_mteb_embeddings.py \
+  --model microsoft/bitnet-embedding-0.6b \
+  --backend gguf --role student \
+  --gguf models/bitnet-embedding-0.6b/bitnet-embeddings-0.6b-bf16-i2_s.gguf \
+  --build-dir build --threads 8 \
+  --benchmark "MTEB(eng, v2)" \
+  --output-dir eval_results/student_0.6b
+
+# Controlled CPU throughput
+python utils/benchmark_embedding_speed.py \
+  --pair 0.6b \
+  --teacher-gguf models/harrier-oss-v1-0.6b-f16.gguf \
+  --student-gguf models/bitnet-embedding-0.6b/bitnet-embeddings-0.6b-bf16-i2_s.gguf \
+  --build-dir build --threads 8 \
+  --output-dir eval_results/speed_0.6b
+```
+
+##### Output layout
+
+```text
+eval_results/<pair>_<timestamp>/
+  quality_teacher/
+    manifest.json
+    per_task_scores.csv|json
+    category_summary.csv|json
+    timing.json
+    published_comparison.json
+    mteb_cache/                 # resumable MTEB cache
+  quality_student/              # same schema
+  speed/
+    teacher_llama_bench.txt
+    student_llama_bench.txt
+    speedup.csv
+    summary.json
+  consolidated_report.json
+  consolidated_per_task.csv
+  consolidated_categories.csv
+  REPORT.md
+```
+
+MTEB task resume behavior: completed tasks are skipped on rerun unless `--overwrite` is passed.
+To resume through the orchestrator, reuse the same directory:
+
+```bash
+./scripts/run_embedding_mteb_benchmark.sh \
+  --pair 0.6b --stage quality --run-dir eval_results/0.6b_reproduction
+```
+
+Per-task and category quality values are reported consistently on a 0–100
+scale. GGUF encode token rates use an estimated whitespace count and are not
+directly comparable with HF tokenizer counts; use the paired `llama-bench`
+results for controlled teacher/student speed comparisons.
+
+#### Legacy accuracy shell snippet
+
+The historical `eval_mmteb_v2.py` referenced below is superseded by `utils/eval_mteb_embeddings.py`. The orchestrator above is the supported path.
 
 ```bash
 #!/bin/bash
 set -e
 
-# Evaluate models on MTEB multilingual v2 benchmark
-# Compares: safetensors (GPU) vs F16 GGUF (CPU) vs I2_S GGUF (CPU)
-
+# Evaluate models on MTEB (prefer scripts/run_embedding_mteb_benchmark.sh)
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
-SCRIPT="${SCRIPT_DIR}/eval_mmteb_v2.py"
+SCRIPT="${SCRIPT_DIR}/../utils/eval_mteb_embeddings.py"
 BUILD_DIR="/path/to/BitNet/build"
 MODEL_BASE="/path/to/models"
 OUTPUT_DIR="${SCRIPT_DIR}/eval_results"
@@ -286,29 +432,27 @@ LOG_DIR="${OUTPUT_DIR}/log"
 
 mkdir -p "$OUTPUT_DIR" "$LOG_DIR"
 
-# Group 1: F16 baseline (multilingual-e5 teacher vs f16 GGUF)
-echo "Starting Group 1: multilingual-e5-0.6b (safetensors vs f16 GGUF)"
+# Group 1: Harrier teacher (HF safetensors)
+echo "Starting Group 1: harrier-oss-v1-0.6b"
 nohup python "$SCRIPT" \
-    --model-dir "$MODEL_BASE/multilingual-e5-0.6b-260311" \
-    --f16-gguf "$MODEL_BASE/multilingual-e5-0.6b-260311/embeddings-0.6b-f16.gguf" \
-    --build-dir "$BUILD_DIR" \
-    --output-dir "$OUTPUT_DIR/multilingual-e5-0.6b" \
-    --model-name "multilingual-e5-0.6b" \
-    --model-type all \
-    --gpu 0 \
-    > "$LOG_DIR/eval_f16.log" 2>&1 &
+    --model "$MODEL_BASE/harrier-oss-v1-0.6b" \
+    --backend local-hf \
+    --role teacher \
+    --output-dir "$OUTPUT_DIR/harrier-oss-v1-0.6b" \
+    --device cuda:0 \
+    > "$LOG_DIR/eval_teacher.log" 2>&1 &
 
-# Group 2: I2_S (bitnet-embeddings safetensors vs i2s GGUF)
-echo "Starting Group 2: bitnet-embeddings-0.6b (safetensors vs i2s GGUF)"
+# Group 2: BitNet student (public I2_S GGUF)
+echo "Starting Group 2: bitnet-embedding-0.6b"
 nohup python "$SCRIPT" \
-    --model-dir "$MODEL_BASE/bitnet-embeddings-0.6b" \
-    --i2s-gguf "$MODEL_BASE/bitnet-embeddings-0.6b/bitnet-embeddings-0.6b-i2_s.gguf" \
+    --model "microsoft/bitnet-embedding-0.6b" \
+    --backend gguf \
+    --role student \
+    --gguf "$MODEL_BASE/bitnet-embedding-0.6b/bitnet-embeddings-0.6b-bf16-i2_s.gguf" \
     --build-dir "$BUILD_DIR" \
-    --output-dir "$OUTPUT_DIR/bitnet-embeddings-0.6b" \
-    --model-name "bitnet-embeddings-0.6b" \
-    --model-type i2s \
-    --gpu 1 \
-    > "$LOG_DIR/eval_i2s.log" 2>&1 &
+    --output-dir "$OUTPUT_DIR/bitnet-embedding-0.6b" \
+    --threads 8 \
+    > "$LOG_DIR/eval_student.log" 2>&1 &
 
 echo "Both tasks running in background."
 ```
@@ -333,7 +477,7 @@ echo "Both tasks running in background."
 
 **bitnet-embeddings-270M:**
 
-Note: F16.gguf is converted from `multilingual-e5-270m-260311`, the original bf16 model without BitNet training, serving as the baseline. The Safetensors and I2_S.gguf columns are from the same BitNet-trained model.
+Note: historical F16.gguf baselines in older notes were converted from `multilingual-e5-270m-260311` (legacy teacher name). Prefer `harrier-oss-v1-270m` as the public teacher. The Safetensors and I2_S.gguf columns below are from the same BitNet-trained model family.
 
 | Task | Safetensors | F16.gguf | I2_S.gguf |
 |------|-------------|----------|-----------|
@@ -345,9 +489,12 @@ Note: F16.gguf is converted from `multilingual-e5-270m-260311`, the original bf1
 | SICK-R | 0.8102 | 0.8108 | 0.8111 |
 | STS17 | 0.8568 | 0.8527 | 0.8519 |
 | STSBenchmark | 0.7998 | 0.7942 | 0.7947 |
-| **AVERAGE** | **0.7998** | **0.6626** | **0.6607** |
+| **AVERAGE** | **0.6548** | **0.6626** | **0.6607** |
 
-> For 270M, Safetensors vs I2_S.gguf are from the same BitNet model — I2_S conversion preserves accuracy faithfully (**0.6607** vs Safetensors **0.7998** difference is due to different evaluation setup, not conversion loss). F16.gguf vs I2_S.gguf differ by only **0.0019**.
+> For 270M, the mean of the listed I2_S results is **0.6607**, versus
+> **0.6548** for safetensors and **0.6626** for F16 GGUF. Because these columns
+> may use different inference paths, treat this subset as a conversion smoke
+> check rather than a full MTEB quality comparison.
 
 
 ---
@@ -421,8 +568,8 @@ set -e
 BENCH="./build/bin/llama-bench"
 THREADS=${1:-8}
 
-GGUF_F16="/path/to/models/multilingual-e5-0.6b/embeddings-0.6b-f16.gguf"
-GGUF_I2S="/path/to/models/bitnet-embeddings-0.6b/bitnet-embeddings-0.6b-i2_s.gguf"
+GGUF_F16="/path/to/models/harrier-oss-v1-0.6b-f16.gguf"
+GGUF_I2S="/path/to/models/bitnet-embedding-0.6b/bitnet-embeddings-0.6b-bf16-i2_s.gguf"
 
 BENCH_ARGS="-t $THREADS -p 128,256,512,1024,2048,4096 -n 32,64 -r 3 -ngl 0"
 
