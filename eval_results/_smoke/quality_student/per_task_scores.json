@@ -1,0 +1,10 @@
+[
+  {
+    "task": "STSBenchmark",
+    "task_type": "STS",
+    "main_score": 0.8,
+    "wall_seconds": 0.9,
+    "encode_tokens_per_sec": 200.0,
+    "encode_texts_per_sec": 20.0
+  }
+]
