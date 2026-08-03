@@ -364,17 +364,29 @@ def apply_prompts_to_texts(
     instruction_override: Optional[str] = None,
     is_query: Optional[bool] = None,
 ) -> List[str]:
-    if not should_apply_query_instruction(
+    if should_apply_query_instruction(
         prompt_type=prompt_type, prompt_name=prompt_name, is_query=is_query
     ):
-        return list(texts)
-    instruction = instruction_override or resolve_task_instruction(prompts, task_name)
-    if not instruction:
-        raise KeyError(
-            f"No official instruction found for query-side task {task_name!r}; "
-            "add it to the prompt file instead of using a generic fallback."
-        )
-    return [format_instruct_query(instruction, t) for t in texts]
+        instruction = instruction_override or resolve_task_instruction(prompts, task_name)
+        if not instruction:
+            raise KeyError(
+                f"No official instruction found for query-side task {task_name!r}; "
+                "add it to the prompt file instead of using a generic fallback."
+            )
+        return [format_instruct_query(instruction, t) for t in texts]
+
+    # No prompt_type/prompt_name/is_query at all: mteb v2 always passes an
+    # explicit PromptType.query/document for corpus/query tasks (Retrieval,
+    # Reranking), so this means a symmetric task (Classification, Clustering,
+    # STS, etc.) with no query/document split to violate. Apply the task's
+    # instruction uniformly; unlike the query-side case, a missing
+    # instruction here is not an error since most symmetric tasks lack one.
+    if prompt_type is None and prompt_name is None and is_query is None:
+        instruction = instruction_override or resolve_task_instruction(prompts, task_name)
+        if instruction:
+            return [format_instruct_query(instruction, t) for t in texts]
+
+    return list(texts)
 
 
 def write_json(path: Path, obj: Any) -> None:

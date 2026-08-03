@@ -44,7 +44,9 @@ __pycache__/
 poetry.toml
 
 build/
+build-*/
 logs/
+eval_results/
 
 # LaTeX
 

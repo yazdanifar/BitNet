@@ -144,16 +144,34 @@ class HFEmbeddingModel(TimedEncoderBase):
             self.resolved_revision = getattr(config, "_commit_hash", None)
         except Exception:
             self.resolved_revision = None
-        try:
-            self.model.prompts = {}
-            if hasattr(self.model, "set_prompt"):
-                pass
-        except Exception:
-            pass
+        # We apply instructions explicitly in encode() via apply_prompts_to_texts().
+        # Clear the model's own prompt config so SentenceTransformer.encode() never
+        # silently re-applies a built-in `default_prompt_name` prompt on top of ours:
+        # passing prompt=None/prompt_name=None does NOT disable this, since ST's
+        # _resolve_prompt() falls back to self.prompts[self.default_prompt_name]
+        # whenever default_prompt_name is set (e.g. from config_sentence_transformers.json).
+        self.model.prompts = {}
+        self.model.default_prompt_name = None
         if max_seq_length:
             self.model.max_seq_length = max_seq_length
         self.load_seconds = time.perf_counter() - t0
         logger.info("Loaded HF model %s in %.2fs on %s", model_id, self.load_seconds, device)
+
+        # Expose mteb_model_meta so mteb.evaluate()'s _sanitize_model() can read a
+        # real name/revision from it instead of falling back to the generic
+        # "no_model_name/available" placeholder used for plain objects without
+        # this attribute (used for cache keys and result metadata, not for
+        # skipping model loading -- mteb only calls ModelMeta.load_model() when
+        # the object passed to evaluate() is itself a ModelMeta instance).
+        from mteb.models.model_meta import ModelMeta
+
+        self.mteb_model_meta = ModelMeta.create_empty(
+            overwrites=dict(
+                name=model_id,
+                revision=self.resolved_revision,
+                loader=type(self),
+            )
+        )
 
     def _count_tokens(self, texts: Sequence[str]) -> int:
         try:
@@ -169,14 +187,43 @@ class HFEmbeddingModel(TimedEncoderBase):
             # Rough whitespace fallback.
             return int(sum(len(t.split()) for t in texts))
 
-    def encode(self, sentences, **kwargs):  # noqa: ANN001
-        # mteb may pass task_name / prompt_type / prompt / batch_size.
-        task_name = (
-            kwargs.pop("task_name", None)
-            or kwargs.pop("task", None)
-            or self._current_task
-        )
-        prompt_type = kwargs.pop("prompt_type", None)
+    def similarity(self, embeddings1, embeddings2):
+        """Delegate to underlying SentenceTransformer for similarity."""
+        if hasattr(self.model, "similarity") and callable(self.model.similarity):
+            return self.model.similarity(embeddings1, embeddings2)
+        from sentence_transformers.util import cos_sim
+        return cos_sim(embeddings1, embeddings2)
+
+    def similarity_pairwise(self, embeddings1, embeddings2):
+        """Delegate to underlying SentenceTransformer for pairwise similarity."""
+        if hasattr(self.model, "similarity_pairwise") and callable(self.model.similarity_pairwise):
+            return self.model.similarity_pairwise(embeddings1, embeddings2)
+        from sentence_transformers.util import pairwise_cos_sim
+        return pairwise_cos_sim(embeddings1, embeddings2)
+
+    def encode(
+        self,
+        inputs,
+        *,
+        task_metadata=None,
+        hf_split=None,
+        hf_subset=None,
+        prompt_type=None,
+        **kwargs,
+    ):
+        # ── MTEB v2 passes a DataLoader[BatchedInput]; extract raw texts ──
+        try:
+            texts = [text for batch in inputs for text in batch["text"]]
+        except (TypeError, KeyError):
+            # Fallback for legacy callers that still pass plain lists.
+            texts = list(inputs)
+
+        # ── Resolve task name from new-style TaskMetadata or legacy kwargs ──
+        task_name = getattr(task_metadata, "name", None) if task_metadata is not None else None
+        if not task_name:
+            task_name = kwargs.pop("task_name", None) or kwargs.pop("task", None)
+        task_name = task_name or self._current_task
+
         prompt_name = kwargs.pop("prompt_name", None)
         prompt = kwargs.pop("prompt", None)
         batch_size = kwargs.pop("batch_size", self.batch_size)
@@ -187,13 +234,24 @@ class HFEmbeddingModel(TimedEncoderBase):
         if task_name:
             self.set_task(str(task_name))
 
-        texts = list(sentences)
-        if task_name and prompt is None and prompt_type is None and prompt_name is None:
+        # MTEB v2 always provides task_metadata but never an explicit `prompt`
+        # string for custom (non SentenceTransformerEncoderWrapper) encoders,
+        # so this guard is scoped to the legacy task_name/prompt_type API,
+        # where the absence of any prompt metadata means we can't safely
+        # decide whether to instruction-prefix.
+        if task_metadata is None and task_name and prompt is None and prompt_type is None and prompt_name is None:
             raise RuntimeError(
                 f"MTEB supplied no query/document prompt metadata for task {task_name!r}; "
                 "refusing to risk instruction-prefixing corpus documents."
             )
         # Treat an explicit MTEB prompt as an instruction, not a raw prefix.
+        # NOTE: mteb.evaluate()'s EncoderProtocol.encode() never passes `prompt`
+        # for custom (non-SentenceTransformerEncoderWrapper) encoders like this
+        # one -- only SentenceTransformer/CrossEncoder instances get wrapped
+        # with resolved `prompt`/`prompt_name` kwargs internally by mteb. This
+        # branch is therefore unreachable from mteb.evaluate() and only exists
+        # for direct/manual encode() calls (e.g. tests, ad-hoc scripts) that
+        # still pass an explicit prompt string.
         if prompt:
             explicit_side = should_apply_query_instruction(
                 prompt_type=prompt_type, prompt_name=prompt_name
@@ -211,8 +269,10 @@ class HFEmbeddingModel(TimedEncoderBase):
             st_prompt = None
             st_prompt_name = None
         else:
-            # Let ST apply prompts when prompt_name matches; also manually apply as safety net
-            # when mteb only passes task_name / prompt_type.
+            # MTEB v2 never resolves/injects a prompt string for custom (non
+            # SentenceTransformerEncoderWrapper) encoders -- it only passes
+            # task_metadata/prompt_type and expects us to apply instructions
+            # ourselves. Same for the legacy task_name/prompt_type API.
             texts = apply_prompts_to_texts(
                 texts,
                 prompts=self.prompts,
@@ -289,6 +349,22 @@ class GGUFEmbeddingModel(TimedEncoderBase):
             {k: self.gguf_meta.get(k) for k in ("size_bytes", "n_tensors", "warning")},
         )
 
+        # Expose mteb_model_meta so mteb.evaluate()'s _sanitize_model() can read a
+        # real name/revision from it instead of falling back to the generic
+        # "no_model_name/available" placeholder used for plain objects without
+        # this attribute (used for cache keys and result metadata, not for
+        # skipping model loading -- mteb only calls ModelMeta.load_model() when
+        # the object passed to evaluate() is itself a ModelMeta instance).
+        from mteb.models.model_meta import ModelMeta
+
+        self.mteb_model_meta = ModelMeta.create_empty(
+            overwrites=dict(
+                name=self.model_name,
+                revision=None,
+                loader=type(self),
+            )
+        )
+
     def _encode_batch(self, texts: Sequence[str]) -> Any:
         separator = "\n<|BITNET_EMBEDDING_SEPARATOR_7f3a|>\n"
         with tempfile.NamedTemporaryFile("w", encoding="utf-8", delete=False) as handle:
@@ -356,13 +432,48 @@ class GGUFEmbeddingModel(TimedEncoderBase):
             )
         return vectors
 
-    def encode(self, sentences, **kwargs):  # noqa: ANN001
-        task_name = (
-            kwargs.pop("task_name", None)
-            or kwargs.pop("task", None)
-            or self._current_task
-        )
-        prompt_type = kwargs.pop("prompt_type", None)
+    def similarity(self, embeddings1, embeddings2):
+        """Cosine similarity via numpy (GGUF backend is CPU-only)."""
+        np = _np()
+        e1 = np.asarray(embeddings1).astype(np.float32)
+        e2 = np.asarray(embeddings2).astype(np.float32)
+        # Normalize and compute dot product.
+        e1 = e1 / (np.linalg.norm(e1, axis=-1, keepdims=True) + 1e-12)
+        e2 = e2 / (np.linalg.norm(e2, axis=-1, keepdims=True) + 1e-12)
+        return e1 @ e2.T
+
+    def similarity_pairwise(self, embeddings1, embeddings2):
+        """Pairwise cosine similarity via numpy (GGUF backend is CPU-only)."""
+        np = _np()
+        e1 = np.asarray(embeddings1).astype(np.float32)
+        e2 = np.asarray(embeddings2).astype(np.float32)
+        e1 = e1 / (np.linalg.norm(e1, axis=-1, keepdims=True) + 1e-12)
+        e2 = e2 / (np.linalg.norm(e2, axis=-1, keepdims=True) + 1e-12)
+        return np.sum(e1 * e2, axis=-1)
+
+    def encode(
+        self,
+        inputs,
+        *,
+        task_metadata=None,
+        hf_split=None,
+        hf_subset=None,
+        prompt_type=None,
+        **kwargs,
+    ):
+        # ── MTEB v2 passes a DataLoader[BatchedInput]; extract raw texts ──
+        try:
+            texts = [text for batch in inputs for text in batch["text"]]
+        except (TypeError, KeyError):
+            # Fallback for legacy callers that still pass plain lists.
+            texts = list(inputs)
+
+        # ── Resolve task name from new-style TaskMetadata or legacy kwargs ──
+        task_name = getattr(task_metadata, "name", None) if task_metadata is not None else None
+        if not task_name:
+            task_name = kwargs.pop("task_name", None) or kwargs.pop("task", None)
+        task_name = task_name or self._current_task
+
         prompt_name = kwargs.pop("prompt_name", None)
         prompt = kwargs.pop("prompt", None)
         kwargs.pop("batch_size", None)
@@ -373,12 +484,17 @@ class GGUFEmbeddingModel(TimedEncoderBase):
         if task_name:
             self.set_task(str(task_name))
 
-        texts = list(sentences)
-        if task_name and prompt is None and prompt_type is None and prompt_name is None:
+        # See HFEmbeddingModel.encode(): this guard only applies to the legacy
+        # task_name/prompt_type API, since MTEB v2 never passes an explicit
+        # `prompt` string here either.
+        if task_metadata is None and task_name and prompt is None and prompt_type is None and prompt_name is None:
             raise RuntimeError(
                 f"MTEB supplied no query/document prompt metadata for task {task_name!r}; "
                 "refusing to risk instruction-prefixing corpus documents."
             )
+        # NOTE: see HFEmbeddingModel.encode() -- mteb.evaluate() never passes an
+        # explicit `prompt` string to custom encoders, so this branch is only
+        # reachable from direct/manual encode() calls, not the mteb v2 harness.
         if prompt:
             explicit_side = should_apply_query_instruction(
                 prompt_type=prompt_type, prompt_name=prompt_name
@@ -394,6 +510,8 @@ class GGUFEmbeddingModel(TimedEncoderBase):
                 else:
                     texts = [format_instruct_query(prompt_text, t) for t in texts]
         else:
+            # MTEB v2 (task_metadata set) and the legacy task_name/prompt_type
+            # API both resolve instructions the same way here.
             texts = apply_prompts_to_texts(
                 texts,
                 prompts=self.prompts,
