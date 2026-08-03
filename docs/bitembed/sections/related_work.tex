@@ -1,0 +1,35 @@
+\section{Related Work}
+\label{sec:related-work}
+
+\subsection{LLM-based Text Embedders}
+\label{sec:rw-llm-embedder}
+Text embedders are increasingly moving from encoder-only Transformer models~\cite{reimers2019sentence,khattab2020colbert,gao2021simcse,wang2022text,li-etal-2023-faa} toward decoder-only LLM backbones~\cite{muennighoff2022sgpt,li2023towards,wang-etal-2024-improving-text,li2024llama2vec,tao2024llms}. 
+% Early explorations treated LLMs as embedding generators typically using last-token or mean pooling over hidden states to obtain text representations~\cite{muennighoff2022sgpt,li2023towards,wang-etal-2024-improving-text,li2024llama2vec,tao2024llms}. 
+Recently, LLM-based text embedders have further explored instruction-following, multilinguality, multi-task generalization capabilities~\cite{lee2024gecko,lee2024nv,chen2025mme5,huang2025geogpt}. 
+INSTRUCTOR~\cite{su-etal-2023-one} trains embeddings to follow natural-language task instructions, enabling task-specific representations through prompts. 
+% BGE-en-ICL~\cite{li2024making} studies few-shot in-context learning for text embedding and shows that task examples can improve embedding quality. 
+Recent models also rely on more sophisticated training recipes~\cite{choi2024linq,sorokin2025q,muennighoff2025generative,cai2025revela,zhao2025kalm}. Qwen3-Embedding~\cite{zhang2025qwen3} uses LLMs to synthesize large-scale high-quality data for multi-stage contrastive training. 
+% KaLM-Embedding-V2~\cite{zhao2025kalm} incorporates techniques such as focal-style reweighting and online hard-negative mixing. 
+These studies focus primarily on improving embedding quality and generalization. In contrast, \method{} studies how to make LLM-based embedders practical under strict inference and storage budgets by combining extreme low-bit quantization with multi-precision output embeddings.
+
+
+
+% Text embedding models have evolved from sentence encoders and dense retrievers based on encoder-only Transformers to increasingly capable decoder-only embedders. 
+% Early work such as Sentence-BERT, DPR, SimCSE, Contriever and E5 established contrastive learning, dual-encoder retrieval. 
+% More recent systems further improve general-purpose embedding quality through larger and more diverse training data, hard-negative mining, multilingual training, and distillation.
+% , including BGE-M3, GritLM, GTR, INSTRUCTOR.
+% Recent LLM-based embedders use foundation LLMs as representation backbones and often exploit their instruction-following, multilingual, and synthetic-data generation capabilities. Qwen3-Embedding and KaLM-Embedding-V2 demonstrate that multi-stage training, high-quality supervised data, and contrastive distillation can produce strong compact embedders across broad benchmarks \citep{}. Other recent retrieval-oriented work explores richer document representations, such as multi-perspective or multi-vector embeddings, to improve fine-grained query--document matching \citep{}. These studies focus primarily on improving embedding quality and generalization. In contrast, \method{} studies how to make LLM-based embedders practical under strict inference and storage budgets by combining extreme low-bit backbone quantization with multi-precision output embeddings.
+
+\subsection{Quantization for LLMs}
+\label{sec:rw-llm-quantization}
+Quantization techniques are crucial for deploying Large Language Models (LLMs) under computational and storage constraints.
+A common strategy is Post-Training Quantization (PTQ)~\cite{dettmers2022gpt3,yuan2023rptq,xiao2023smoothquant}, encompassing methods like GPTQ~\cite{frantar2022gptq} and AWQ~\cite{lin2024awq}. PTQ is highly efficient as it applies low-bit quantization using only a small set of calibration data. While PTQ methods offer rapid compression, they typically suffer from significant performance degradation at ultra-low bitwidths below 4 bits. To overcome this, Quantization-Aware Training (QAT)~\cite{du2024bitdistiller,liu2024llm,xu2024onebit,chen2025efficientqat} integrates quantization directly into the optimization loop, significantly raising the performance ceiling for low-bit models.
+Recently, QAT has been pushed to extreme limits with 1.58-bit (ternary) architectures like BitNet~\cite{wang2023bitnet,ma2024era,ma2025bitnet}. 
+Inspired by Bitnet distllation~\cite{wu2025bitnet}, we introduce the 1.58-bit LLM-based text embedder, bridging ternary QAT and representation distillation.
+% While Post-Training Quantization (PTQ) methods offer rapid compression, they typically suffer from significant performance degradation at ultra-low bitwidths below 4 bits. To address this, Quantization-Aware Training (QAT) paired with knowledge distillation has emerged as a powerful paradigm to preserve model capacity by transferring knowledge from high-precision teachers to compact students.
+
+
+% Quantization is a central technique for reducing the memory footprint and inference cost of large language models. Post-training quantization (PTQ) methods apply low-bit weights or activations to pretrained models with limited calibration, including LLM.int8(), SmoothQuant, GPTQ, AWQ, and OmniQuant \citep{}. These methods are effective for moderate bit-widths, but extremely low precision is more challenging because quantization noise can substantially disturb model representations. Quantization-aware training and low-rank adaptation methods, such as QLoRA, improve the trainability and usability of quantized LLMs by incorporating quantization into optimization \citep{}.
+
+% At the extreme end, BitNet-style models quantize Transformer weights to binary or ternary values and use low-bit activations, showing a promising path toward 1-bit or 1.58-bit LLMs \citep{}. BitNet Distillation further converts full-precision LLMs into 1.58-bit task models through model refinement, continued training, and distillation \citep{}. Related work on Matryoshka-style representation and quantization also studies precision-flexible representations for efficient storage \citep{}.
+% Existing LLM quantization research mainly targets language modeling or generation. Our work instead focuses on text embedding, where the key challenge is to preserve cosine-similarity geometry for retrieval while also reducing the storage cost of the produced embedding vectors.

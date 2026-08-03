@@ -8,7 +8,7 @@ Backends
 - local-hf: for a local safetensors directory (teachers or private BitNet dumps)
 - gguf: for microsoft/bitnet-embedding-* public I2_S GGUF via llama-embedding
 
-Default benchmark is the published English suite: MTEB(eng, v2).
+Default benchmark is the published multilingual suite: MTEB(Multilingual, v2).
 Task instructions come from assets/mteb_v2_eval_prompts.json (model-card prompts).
 """
 

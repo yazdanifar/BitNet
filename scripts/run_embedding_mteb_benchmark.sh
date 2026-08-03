@@ -25,7 +25,7 @@ MODELS_DIR="${ROOT}/models"
 OUTPUT_ROOT="${ROOT}/eval_results"
 BUILD_DIR="${ROOT}/build"
 PROMPTS="${ROOT}/assets/mteb_v2_eval_prompts.json"
-BENCHMARK="MTEB(eng, v2)"
+BENCHMARK="MTEB(Multilingual, v2)"
 TEACHER_GGUF=""
 STUDENT_GGUF=""
 TEACHER_HF=""
@@ -47,7 +47,7 @@ Options:
   --pair {0.6b|270m}           Model size pair (default: 0.6b)
   --stage {quality|speed|all}  What to run (default: all)
   --quick                      Use small verification task subset
-  --benchmark NAME             Named MTEB benchmark (default: MTEB(eng, v2))
+  --benchmark NAME             Named MTEB benchmark (default: MTEB(Multilingual, v2))
   --device DEVICE              HF device, e.g. cpu or cuda:0
   --batch-size N               HF encode batch size
   --threads N                  CPU threads for GGUF / llama-bench

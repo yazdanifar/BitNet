@@ -1,0 +1,18 @@
+\begin{table*}[t]
+\centering
+\small
+\resizebox{\textwidth}{!}{
+\begin{tabular}{lccccccccc}
+\toprule
+\textbf{Model} & \textbf{Cls.} & \textbf{Clust.} & \textbf{PairCls.} & \textbf{Rerank} & \textbf{Retr.} & \textbf{STS} & \textbf{Summ.} & \textbf{Avg.}\\
+\midrule
+\textbf{Post}-1bit & 85.37 & 52.91 & 81.3  & 39.24 & 43.21 & 79.93 & 32.19 & 63.71 \\
+\textbf{Post}-2bit & 85.52 & 53.12 & 81.26 & 39.94 & 44.07 & 80.11 & 30.63 & 64.03 \\
+\textbf{Post}-4bit & 85.15 & 54.45 & 82.43 & 42.69 & 53.05 & 80.88 & 29.71 & 66.31 \\
+\textbf{Post}-8bit & 86.46 & 54.86 & 82.52 & 42.73 & 53.58 & 80.94 & 30.95 & 67.29 \\
+\textbf{Post}-16bit & 86.46 & 55.06 & 82.52 & 42.68 & 53.55 & 80.94 & 30.93 & 67.31 \\
+\bottomrule
+\end{tabular}}
+\caption{Performance on MMTEB (eng, v2) across multi-precision output embeddings of post-hoc quantization baseline whose baskbone model is Qwen3-0.6B. The ``-$b$bit" denotes the output embeddings of baseline are stored and scored at $b$-bit precision.}
+\label{tab:post-hoc}
+\end{table*}

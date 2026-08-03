@@ -1,0 +1,322 @@
+\section{Method}
+\label{sec:method}
+
+% \subsection{Overview}
+% \label{sec:method-overview}
+
+\method{} is an extreme low-bit LLM-based text embedder which follows a three-stage training pipeline. Firstly, we convert a pretrained LLM into a BitNet-style embedding encoder. Then we adapt the converted encoder with continual contrastive pre-training on large-scale text pairs. Finally we fine-tune the low-bit encoder on supervised training data using contrastive learning with teacher-guided distillation from a FP16 embedding teacher. Additionally, we expose output embeddings to multiple storage precisions, enabling a single \method{} checkpoint to support different memory budgets.
+
+% Starting from a pretrained LLM, we build a BitNet-style embedding encoder whose output embeddings can be stored at multiple precisions.
+% \method{} is optimized through continual contrastive pre-training first and then supervised contrastive fine-tuning refines the embedding space with similarity distribution and attention relation distillation by introducing full-precision teacher model.
+% The low-bit embedder is optimized with an embedding-oriented training recipe: continual contrastive pre-training first adapts the quantized backbone to representation learning, and supervised contrastive fine-tuning then refines the embedding space with in-batch and hard negatives. In the supervised stage, we further introduce a full-precision embedder as the teacher to provide similarity distribution and attention relation distillation signals. After training, only the low-bit embedder is used for inference and indexing.
+
+\subsection{LLM-based Text Embedding Formulation}
+\label{sec:embedding-formulation}
+
+% We use a general formulation that covers common LLM-based embedding architectures. 
+Given the input sequence $X=\{x_1,x_2,...,x_n\}$ where $x_i$ represents the $i$-th token in the sequence, the decoder-only LLM $M$ processes this sequence to produce a contextualized representation for each token, denoted as $H(X)=\{h_1, h_2,...,h_n\}$, where $h_i$ is the output hidden state for each token.
+A pooling function converts these hidden states into a single representation followed by $\ell_2$ normalization : $h_X=\operatorname{norm}(\operatorname{Pool}(H_{\theta}(X)))$. The pooling function can be last-token pooling~\cite{li2024making}, mean pooling~\cite{muennighoff2025generative}, or architecture-specific strategy~\cite{lee2024nv}. 
+In this work, we append an $\text{[EOS]}$ token to each input and use the hidden state of the final token as the text embedding.
+% For a query $q$ and a document $d$, their relevance score is the cosine similarity $s_{\theta}(q,d \mid I)=e_{\theta}(I,q)^{\top}e_{\theta}(\emptyset,d)$. In asymmetric retrieval, the instruction is typically attached to the query side; for symmetric tasks, instructions may be attached to both texts.
+
+\subsection{Low-bit Embedding Backbone}
+\label{sec:low-bit-backbone}
+
+\method{} is built by applying BitNet-style quantization to the pretrained LLM backbone. Following the BitNet line of work~\cite{wang2023bitnet,ma2025bitnet}, we quantize linear weights in transformer blocks to ternary values. For a full-precision weight matrix $W$, the quantized weight is:
+% \begin{small}
+\begin{equation}
+    Q_w(W)=\Delta_w \cdot
+    \operatorname{RoundClip}(\frac{W}{\Delta_w + \epsilon}, -1, 1),
+    \label{eq:weight-quant}
+\end{equation}
+% \end{small}
+where $\Delta_w=\operatorname{mean}(|W|)$, $\operatorname{RoundClip}(X,a,b)=\operatorname{max}(a, \operatorname{min}(b, \operatorname{round}(X)))$.
+This maps weights to scaled values in $\{-\Delta_w,0,\Delta_w\}$, yielding the 1.58-bit parameterization.
+
+For the activations entering each BitLinear layer, we apply token-wise 8-bit quantization. Given an activation tensor $X$, we compute $\gamma_x=\max |X|$ for each token and apply:
+\begin{equation}
+    Q_x(X)=
+    \frac{\gamma_x}{127}
+    \operatorname{RoundClip}(\frac{127}{\gamma_x + \epsilon}X, -128, 127)
+    \label{eq:activation-quant}
+\end{equation}
+% The rounding operations in both weight and activation quantization are optimized with the straight-through estimator (STE). 
+The quantizers in Equations~\ref{eq:weight-quant} and~\ref{eq:activation-quant} contain non-differentiable operations, such as rounding and clipping. Following prior low-bit Transformer training practice ~\cite{wang2023bitnet,ma2024era}, we employ the straight-through estimator (STE)~\cite{bengio2013estimating} to approximate the gradients of these quantization operators during back-propagation.
+
+
+% Since quantization may amplify activation-scale fluctuation, we insert lightweight sub-layer normalization modules inside each transformer block, before the attention output projection and before the feed-forward down projection. This follows the stabilization principle of BitNet-style architectures, but the converted model is trained specifically as a text embedding encoder.
+
+Quantizing both weights and activations makes the transformer more sensitive to activation outliers and scale drift~\cite{ma2024era}. Following prior works~\cite{ma2025bitnet,wu2025bitnet}, we perform model refinement by inserting sub-layer normalization (SubLN) modules inside each transformer block. 
+% Standard pre-normalization controls the input to a block, but the intermediate representations before the output projection of the multi-head self attention module and the out projection of the feed-forward network can still have unstable variance after quantization. We therefore normalize these two intermediate states immediately before they are consumed by quantized output projections.
+Concretely, let $A_{\ell}$ be the concatenated multi-head attention output before the output projection at layer $\ell$, and let $F_{\ell}$ be the intermediate feed-forward representation before the down projection. We refine the residual updates as
+\begin{align}
+    Y_{\ell}
+    &=
+    X_{\ell}
+    +
+    \operatorname{BitLinear}_{o,\ell}
+    \left(
+    \operatorname{SubLN}(A_{\ell})
+    \right),
+    X_{\ell+1}
+    =
+    Y_{\ell}
+    +
+    \operatorname{BitLinear}_{d,\ell}
+    \left(
+    \operatorname{SubLN}(F_{\ell})
+    \right),
+    \label{eq:subln-ffn}
+\end{align}
+where $X_{\ell}$ denotes the input hidden states of layer $\ell$, $Y_{\ell}$ denotes the intermediate state after the attention residual update, and $\operatorname{BitLinear}$ denotes a linear projection computed with the quantized weights and activations above. By normalizing these intermediate states locally, the quantized projections receive inputs with more consistent scales, which makes optimization less sensitive to low-bit numerical noise.
+% For embedding models, this stabilization also helps preserve the geometry of the final representation space, since unstable intermediate activations can propagate to the pooled text vector and distort cosine similarities.
+
+
+
+
+% \subsection{Distillation-aware Training}
+% \label{sec:distillation-aware-training}
+
+% The training objective is designed around embedding geometry. We first adapt the low-bit embedder with continual contrastive pre-training, and then conduct supervised fine-tuning with distillation. The full-precision teacher used in the distillation losses is trained beforehand from the original LLM backbone on supervised embedding data using contrastive learning, and remains fixed when supervising the low-bit model.
+
+\subsection{Continual Contrastive Pre-training}
+\label{sec:continual-pretraining}
+
+% After BitNet conversion, the low-bit embedder needs to adapt its quantized parameterization to representation learning. We therefore continue training it on large-scale text pairs before supervised fine-tuning. Given a mini-batch $\mathcal{B}=\{(I_i,q_i,p_i^+)\}_{i=1}^{N}$, where $p_i^+$ is a positive text for query $q_i$, we use in-batch positives from other instances as negatives:
+% After BitNet conversion, the low-bit embedder can no longer fully preserve the knowledge encoded in the full-precision LLM parameters. 
+Extreme quantization can distort the pretrained representation space and weaken the semantic knowledge encoded in the original LLM.
+With such an extreme quantization constraint, relying only on supervised fine-tuning data is insufficient for the model to rebuild a reliable semantic representation. We therefore introduce continual contrastive pre-training on large-scale text pairs, which exposes the quantized model to broad semantic co-occurrence and relevance signals before supervised training on the downstream task. Given a training batch $\mathcal{B}=\{(q_i,p_i^+)\}_{i=1}^{N}$, where $p_i^+$ is a positive text for query $q_i$, 
+we feed them into the embedder to obtain embedding $h_{q_i}$ and $h_{p_i^+}$ respectively.
+% we add special token $\texttt{[EOS]}$ to end of the input $q_i$ and $p_i^+$ and feed them to embedder to obtain embedding $h_{q_i}$ and $h_{p_i^+}$ respectively by last-token pooling.
+Then we employ the standard InfoNCE~\cite{oord2018representation} loss for optimization utilizing in-batch negatives:
+
+\begin{equation}
+    \mathcal{L}_{\mathrm{cpt}}
+    =
+    -\frac{1}{N}
+    \sum_{i=1}^{N}
+    \log
+    \frac{\exp(s_{\theta}(h_{q_i},h_{p_i^+})/\tau)}
+    {\sum_{j=1}^{N}\exp(s_{\theta}(h_{q_i},h_{p_j^+})/\tau)}.
+    \label{eq:cpt-loss}
+\end{equation}
+where $s(·)$ measures the cosine similarity between two embedding vectors and $\tau$ is the temperature coefficient.
+% This stage serves as a warm-up that lets the low-bit encoder form a preliminary semantic space before it is exposed to high-quality supervised data.
+This stage provides broad contrastive adaptation and initializes a semantic embedding space before supervised fine-tuning.
+
+\subsection{Distillation-based Supervised Fine-tuning}
+\label{sec:distillation-aware-training}
+
+After continual pre-training, we train the low-bit embedder on high-quality supervised data. 
+A fine-tuning batch is organized as $\{(I_i,q_i,p_i^+,\{p_{i,k}^-\}_{k=1}^{K})\}_{i=1}^{N}$, where the query $q_i$ is formatted with its task instruction $I_i$ and $p_i^+$ and $\{p_{i,k}^-\}_{k=1}^{K}$ represent the positive passage and $K$ hard negatives.
+% Following common LLM-based embedding recipes \citep{}, each instance contains a query, a positive passage, and $K$ hard negatives, denoted as $(q_i,p_i^+,\{p_{i,k}^-\}_{k=1}^{K})$. The query $q_i$ is formatted with its task definition when available. 
+We optimize an InfoNCE loss with both in-batch and mined hard negatives. For each query $q_i$, the candidate set is $\mathcal{C}_i = \{p_j^+\}_{j=1}^{N}
+    \cup
+    \{p_{i,k}^- , 1\le k\le K\}_{i=1}^{N}$.
+% \begin{equation}
+%     \mathcal{C}_i =
+%     \{p_j^+\}_{j=1}^{N}
+%     \cup
+%     \{p_{i,k}^- , 1\le k\le K\}.
+%     \label{eq:candidate-set}
+% \end{equation}
+Given this candidate set, the supervised contrastive loss is
+\begin{equation}
+    \mathcal{L}_{\mathrm{ctr}}
+    =
+    -\frac{1}{N}
+    \sum_{i=1}^{N}
+    \log
+    \frac{
+        \exp(s_{\theta}(h_{q_i},h_{p_i^+})/\tau)
+    }{
+        \sum_{c\in\mathcal{C}_i}
+        \exp(s_{\theta}(h_{q_i},h_{c})/\tau)
+    }.
+    \label{eq:contrastive-loss}
+\end{equation}
+% This objective pulls matched query-passage pairs together while contrasting them with other passages in the batch and mined hard negatives, refining the semantic space learned during continual pre-training. 
+To further compensate for the representation loss introduced by extreme low-bit quantization, we augment supervised fine-tuning with teacher-guided distillation.
+The full-precision teacher model is trained beforehand from the original LLM backbone on the supervised fine-tuning data, and is then fixed to provide distillation signals. We introduce two complementary distillation losses on top of the supervised contrastive objective.
+
+
+% After continual pre-training, we train the low-bit embedder on high-quality supervised pairs and apply teacher-guided distillation. The full-precision teacher model is trained beforehand from the original LLM backbone on supervised fine-tuning data with contrastive learning. 
+% In this stage, each query is formatted with its task definition when available, and the model is optimized with hard contrastive supervision, soft relevance distributions, and internal attention relations from the teacher.
+
+% \paragraph{Contrastive fine-tuning.}
+% In the supervised stage, each instance contains a query, a positive passage, and $K$ hard negatives, denoted as $(q_i,p_i^+,\{p_{i,k}^-\}_{k=1}^{K})$. Following common LLM-based embedding recipes \citep{}, we train with both in-batch negatives and hard negatives. For each query $q_i$, the candidate set is
+% \begin{equation}
+%     \mathcal{C}_i =
+%     \{p_j^+\}_{j=1}^{N}
+%     \cup
+%     \{p_{j,k}^- \mid 1\le j\le N, 1\le k\le K\}.
+%     \label{eq:candidate-set}
+% \end{equation}
+% The supervised contrastive loss is
+% \begin{equation}
+%     \mathcal{L}_{\mathrm{ctr}}
+%     =
+%     -\frac{1}{N}
+%     \sum_{i=1}^{N}
+%     \log
+%     \frac{
+%         \exp(s_{\theta}(q_i,p_i^+)/\tau)
+%     }{
+%         \sum_{c\in\mathcal{C}_i}
+%         \exp(s_{\theta}(q_i,c)/\tau)
+%     }.
+%     \label{eq:contrastive-loss}
+% \end{equation}
+% When duplicate positives or near-duplicate passages appear in the same batch, we mask them out from the denominator to reduce false-negative noise.
+
+\paragraph{Similarity-distribution distillation.}
+In addition to the hard supervision used in the contrastive loss, we distill the teacher’s soft similarity distribution over the candidate set. This distribution provides fine-grained relative preference signals among positives and negatives candidates encoded by the teacher.
+% Instead of training solely with coarse-grained hard supervised labels, we further perform contrastive distillation by distilling fine-grained soft signals which is the normalized distribution of cosine similarity scores from the teacher model.
+% Hard labels alone specify which passage is positive, but they do not describe how the teacher ranks all candidates in the batch. We therefore distill the teacher's score distribution. 
+For $M\in\{T,S\}$, where $T$ is the teacher and $S$ is the low-bit embedder, define
+\begin{equation}
+    P_M(c\mid q_i)=
+    \frac{
+    \exp(s_M(q_i,c)/\tau)
+    }{
+    \sum_{c'\in\mathcal{C}_i}
+    \exp(s_M(q_i,c')/\tau)
+    }.
+    \label{eq:score-distribution}
+\end{equation}
+The score-level distillation loss minimizes the KL divergence from the teacher distribution to the low-bit student model distribution:
+\begin{equation}
+    \mathcal{L}_{\mathrm{score}}
+    =
+    \frac{1}{N}
+    \sum_{i=1}^{N}
+    D_{\mathrm{KL}}
+    \left(
+    P_T(\cdot\mid q_i)
+    \parallel
+    P_S(\cdot\mid q_i)
+    \right).
+    \label{eq:score-distill}
+\end{equation}
+% This objective is embedding-specific: it transfers the teacher's relative similarity structure, which is exactly the signal used for nearest-neighbor retrieval.
+This encourages the embedding model to capture nuanced differences between the positive and negative learning from teacher model.
+
+\paragraph{Attention relation distillation.}
+Score distillation aligns the final embedding similarities, but it does not directly constrain how the low-bit encoder organizes token-level interactions before pooling. We therefore adopt a multi-head attention distillation objective inspired by MiniLM~\cite{wang2020minilm,wang2021minilmv2}. 
+% Instead of matching raw attention weights only, we distill relation distributions derived from the projected query, key, and value states.
+
+For a selected set of layers $\Omega$ and projection types $\Phi=\{Q,K,V\}$, let $A_{\ell,\phi,a}^{M}\in\mathbb{R}^{L\times d_h}$ denote the normalized projected states of head $a$ from model $M\in\{T,S\}$, where $L$ is the sequence length and $d_h$ is the hidden dimension. $T$ is the full-precision teacher, $S$ is the low-bit embedder, and $N_h$ is the number of heads. For token position $t \in [1, L]$, we compute its relation distribution to all positions as
+\begin{equation}
+    R_{\ell,\phi,a,t}^{M}
+    =
+    \operatorname{softmax}
+    \left(
+    \frac{
+    A_{\ell,\phi,a,t}^{M}
+    (A_{\ell,\phi,a,t}^{M})^{\top}
+    }{\sqrt{d_h}}
+    \right),
+    \label{eq:attention-relation}
+\end{equation}
+% where the softmax is applied over the sequence dimension and $\tau_a$ is a temperature. 
+The attention distillation loss averages the KL divergence between teacher and low-bit relation distributions:
+\begin{align}
+    \mathcal{L}_{\mathrm{attn}}
+    =
+    \frac{1}{|\Omega||\Phi|}
+    \sum_{\ell\in\Omega}
+    \sum_{\phi\in\Phi}
+    \frac{1}{N_hL}
+    \sum_{a=1}^{N_h}
+    \sum_{t=1}^{L}
+    D_{\mathrm{KL}}\left(
+    R_{\ell,\phi,a,t}^{T}
+    \parallel
+    R_{\ell,\phi,a,t}^{S}
+    \right).
+    \label{eq:attention-distill}
+\end{align}
+Following MiniLM~\cite{wang2020minilm,wang2021minilmv2}, we perform attention relation distillation at only one layer.
+This distillation objective encourages the low-bit student model to retain the teacher's fine-grained structural dependencies.
+% , which complements the batch-level similarity distillation used for the final embeddings.
+
+Finally, the distillation-based supervised objective is: $\mathcal{L}_{\mathrm{distill}}
+    =
+    \mathcal{L}_{\mathrm{ctr}}
+    +
+    \lambda_s \mathcal{L}_{\mathrm{score}}
+    +
+    \lambda_a \mathcal{L}_{\mathrm{attn}},$
+% \begin{equation}
+%     \mathcal{L}_{\mathrm{distill}}
+%     =
+%     \mathcal{L}_{\mathrm{ctr}}
+%     +
+%     \lambda_s \mathcal{L}_{\mathrm{score}}
+%     +
+%     \lambda_a \mathcal{L}_{\mathrm{attn}},
+%     \label{eq:distill-loss}
+% \end{equation}
+where $\lambda_s$ and $\lambda_a$ are hyperparameters which balance score-level and attention-level distillation.
+
+\subsection{Multi-precision Embedding Quantization}
+\label{sec:embedding-quantization}
+In addition to quantizing the backbone, we train the output embeddings to remain robust under multiple storage precisions during the supervised fine-tuning, which enables deployment under different memory budgets.
+% In addition to quantizing the backbone, we train the output embeddings to be robust under multiple storage precisions which meets the needs of storage constrained scenarios.
+Let $e\in\mathbb{R}^{d}$ denote the fp16 embedding produced by \method{}, and let $\mathcal{R}=\{1,2,4,8,16\}$denote the set of supported output bitwidths. We use per-vector absmax scaling, $\alpha(e)=\max_j |e_j|$, with a small lower bound for numerical stability. The 16-bit branch returns the original embedding unchanged, while lower-bit settings store compact codes and use their reconstructed values for similarity computation during training.
+For 1-bit embeddings, we use scaled binary quantization:
+\begin{gather}
+    z^{(1)}_j=\operatorname{sgn}_{+}(e_j)\in\{-1,+1\}
+    % \quad
+    \label{eq:binary-embedding-quant}
+\end{gather}
+where $\tilde{e}^{(1)}_j=\alpha(e)z^{(1)}_j, \operatorname{sgn}_{+}(0)=1$.
+For $b\in\{2,4,8\}$, we use all $2^b$ uniformly spaced levels in $[-\alpha(e),\alpha(e)]$. Let $m_b=2^b-1$. Each dimension is quantized and dequantized as
+\begin{gather}
+    z^{(b)}_j
+    =
+    \operatorname{clip}
+    \left(
+    \operatorname{round}
+    \left(
+    \frac{e_j/\alpha(e)+1}{2}m_b
+    \right),
+    0,m_b
+    \right)
+    \label{eq:uniform-embedding-quant}
+\end{gather}
+% For example, 2-bit quantization yields four levels $\{-1,-1/3,1/3,1\}\alpha(e)$. 
+where $\tilde{e}^{(b)}_j
+    =
+    \left(
+    \frac{2z^{(b)}_j}{m_b}-1
+    \right)\alpha(e)$.
+Here $z^{(b)}$ is the discrete code stored together with the scale $\alpha(e)$, while $\tilde{e}^{(b)}$ is the reconstructed vector used to compute similarities. 
+% During training and evaluation, $\tilde{e}^{(b)}$ is L2-normalized
+We use STE during training.
+% so that gradients pass through the embedding quantizer.
+
+Inspired by Matryoshka-style multi-precision training~\cite{nair2025matryoshka}, we optimize the \method{} across all supported output embedding precisions. 
+% For each $b$, low-bit similarities in the contrastive and score-distillation losses are computed, while the teacher distribution remains full precision. 
+The final multi-precision objective is
+\begin{equation}
+    \mathcal{L}_{\mathrm{mp}}
+    =
+    \frac{1}{|\mathcal{R}|}
+    \sum_{b\in\mathcal{R}}
+    \left(
+    \mathcal{L}_{\mathrm{ctr}}^{(b)}
+    +
+    \lambda_s \mathcal{L}_{\mathrm{score}}^{(b)}
+    \right) + \lambda_a \mathcal{L}_{\mathrm{attn}}.
+    \label{eq:multi-precision-loss}
+\end{equation}
+% Unlike weight-level Matryoshka quantization, this multi-precision training is applied to the output representation. The embedding dimensionality is unchanged, but the stored precision can be selected according to the deployment budget.
+
+
+% \subsection{Training and Inference}
+% \label{sec:training-inference}
+
+% Training proceeds as follows. We first train the full-precision teacher by supervised contrastive learning from the original LLM backbone. We then construct the low-bit embedder by applying BitNet-style conversion to the LLM backbone, perform continual contrastive pre-training with Equation~\ref{eq:cpt-loss}, and finally optimize the supervised multi-precision distillation objective in Equation~\ref{eq:multi-precision-loss}. The teacher is fixed during distillation and is not used at inference time.
+
+% During inference, the low-bit text embedder encodes an input text once and outputs an embedding at the requested precision. Since all precision levels share the same dimensionality, the vectors can be used by standard dense retrieval systems without modifying the downstream interface. Higher precisions favor quality, while 4-bit, 2-bit, and 1-bit embeddings provide increasingly compact indexes for storage-constrained scenarios.

@@ -1,0 +1,60 @@
+\begin{table*}[!t]
+\centering
+% \small
+\footnotesize
+\setlength{\tabcolsep}{1.2mm}
+\resizebox{\linewidth}{!}{
+\begin{tabular}{lcccc}
+\toprule
+\textbf{Dataset} & $\textsc{BITEMBED}_{\text{Qwen3}}$ & $\text{Teacher}_{\text{Qwen3}}$ & $\textsc{BITEMBED}_{\text{gemma3}}$ & $\text{Teacher}_{\text{gemma3}}$ \\ 
+\midrule
+AmazonCounterfactualClassification     & 92.19           & 92.53       & 91.55            & 91.80         \\
+ArXivHierarchicalClusteringP2P         & 64.10            & 64.43       & 61.56            & 61.99        \\
+ArXivHierarchicalClusteringS2S         & 59.97           & 62.10        & 58.89            & 58.97        \\
+ArguAna                                & 62.81           & 66.14       & 54.77            & 64.51        \\
+AskUbuntuDupQuestions                  & 58.72           & 58.32       & 56.40             & 59.09        \\
+BIOSSES                                & 85.50            & 86.78       & 83.42            & 81.82        \\
+Banking77Classification                & 89.13           & 88.24       & 85.25            & 89.64        \\
+BiorxivClusteringP2P.v2                & 50.62           & 50.46       & 49.35            & 47.47        \\
+CQADupstackGamingRetrieval             & 54.94           & 54.90        & 47.80             & 52.19        \\
+CQADupstackUnixRetrieval               & 37.19           & 41.83       & 30.39            & 37.37        \\
+ClimateFEVERHardNegatives              & 42.38           & 41.61       & 38.00               & 41.74        \\
+FEVERHardNegatives                     & 88.78           & 89.35       & 89.41            & 88.45        \\
+FiQA2018                               & 39.63           & 44.37       & 37.14            & 38.31        \\
+HotpotQAHardNegatives                  & 70.84           & 73.24       & 71.71            & 73.84        \\
+ImdbClassification                     & 95.07           & 95.22       & 94.79            & 94.49        \\
+MTOPDomainClassification               & 97.11           & 96.84       & 95.56            & 97.60         \\
+MassiveIntentClassification            & 73.90            & 73.75       & 71.52            & 73.98        \\
+MassiveScenarioClassification          & 77.62           & 76.72       & 74.02            & 78.04        \\
+MedrxivClusteringP2P.v2                & 47.42           & 46.79       & 44.80             & 45.04        \\
+MedrxivClusteringS2S.v2                & 44.70            & 44.25       & 40.44            & 40.80         \\
+MindSmallReranking                     & 28.09           & 29.47       & 27.87            & 27.69        \\
+SCIDOCS                                & 21.33           & 23.28       & 20.27            & 22.00           \\
+SICK-R                                 & 80.66           & 80.46       & 80.63            & 79.94        \\
+STS12                                  & 78.15           & 74.39       & 77.00               & 76.75        \\
+STS13                                  & 81.38           & 82.25       & 81.16            & 80.50         \\
+STS14                                  & 78.60            & 79.33       & 78.70             & 78.33        \\
+STS15                                  & 87.28           & 86.72       & 87.18            & 85.97        \\
+STS17                                  & 89.23           & 90.01       & 89.59            & 89.99        \\
+STS22.V2                               & 65.78           & 66.04       & 67.70             & 67.37        \\
+STSBenchmark                           & 83.80            & 84.47       & 84.12            & 84.42        \\
+SprintDuplicateQuestions               & 96.71           & 95.89       & 94.97            & 92.88        \\
+StackExchangeClustering.v2             & 71.55           & 73.78       & 68.82            & 70.44        \\
+StackExchangeClusteringP2P.v2          & 45.40            & 44.39       & 45.85            & 46.98        \\
+SummEvalSummarization.v2               & 32.06           & 31.87       & 32.97            & 28.36        \\
+TRECCOVID                              & 67.65           & 65.13       & 73.22            & 57.57        \\
+Touche2020Retrieval.v3                 & 54.74           & 53.87       & 52.02            & 53.72        \\
+ToxicConversationsClassification       & 89.17           & 90.62       & 91.69            & 90.69        \\
+TweetSentimentExtractionClassification & 77.64           & 77.06       & 77.64            & 76.10         \\
+TwentyNewsgroupsClustering.v2          & 59.57           & 57.07       & 54.83            & 59.11        \\
+TwitterSemEval2015                     & 66.91           & 66.54       & 62.52            & 64.81        \\
+TwitterURLCorpus                       & 84.30            & 85.26       & 83.91            & 84.30         \\ \hline
+avg                                    & 67.60            & 67.95       & 66.10             & 66.71       \\
+
+\bottomrule
+\end{tabular}
+}
+\caption{Detail results in MMTEB (eng, v2).} 
+\label{tab:mmteb_detail}
+\end{table*}
+

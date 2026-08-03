@@ -1,0 +1,20 @@
+\begin{table*}[t]
+\centering
+\small
+\resizebox{\textwidth}{!}{
+\begin{tabular}{lccccccccc}
+\toprule
+\textbf{Model} & \textbf{Bitext} & \textbf{Cls.} & \textbf{Clust.} & \textbf{PairCls.} & \textbf{Rerank} & \textbf{Retr.} & \textbf{STS} & \textbf{Avg.}\\
+\midrule
+\multicolumn{9}{l}{\textbf{\textit{Backbone: Qwen3-0.6B}}} \\
+FP16 teacher & 82.85 & 73.88 & 54.00 & 82.07 & 63.16 & 70.15 & 77.09 & 69.00 \\ \hdashline[1pt/1pt]
+$\method{}_{multilingual}$ & 81.47 & 72.65 & 53.06 & 80.47 & 62.12 & 68.33 & 74.97 & 67.49 \\
+\midrule
+\multicolumn{9}{l}{\textbf{\textit{Backbone: Gemma3-270M}}} \\
+FP16 teacher & 81.54 & 71.84 & 52.51 & 80.12 & 61.90 & 66.38 & 75.35 & 66.55 \\ \hdashline[1pt/1pt]
+$\method{}_{multilingual}$ & 80.47 & 71.09 & 52.37 & 79.72 & 60.50 & 66.71 & 74.35 & 66.26 \\
+\bottomrule
+\end{tabular}}
+\caption{Performance of \method{} on multilingual MMTEB based on Qwen3-0.6B and Gemma3-270M.}
+\label{tab:multilingual_mmteb}
+\end{table*}

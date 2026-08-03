@@ -1,0 +1,273 @@
+\section{Experiments}
+\label{sec:experiments}
+
+\subsection{Experimental Setup}
+\label{sec:exp-setup}
+
+\paragraph{Backbones.}
+We evaluate two LLM backbones: Qwen3-0.6B~\cite{qwen3} and Gemma3-270M~\cite{gemmateam2025gemma3technicalreport} which differ in scales and architectures, to examine whether extreme low-bit training can preserve the representation quality across different LLM-based embedders. 
+% For each backbone, we first train a full-precision teacher embedder based on the original LLM using supervised contrastive learning. We then construct the low-bit embedder through BitNet-style conversion, continual contrastive pre-training, and distillation-based supervised fine-tuning.
+
+\begin{table*}[t]
+\centering
+\small
+\caption{Main results on MMTEB (eng, v2). We compare \method{} with full-precision teacher. Cls., Clust., PairCls., Rerank, Retr., STS, Summ., and Avg. denote classification, clustering, pair classification, reranking, retrieval, semantic textual similarity, summarization, and the overall average across all tasks, respectively. ``speed" denotes the token throughput of models on CPU with 8 threads.}
+\resizebox{\textwidth}{!}{
+\begin{tabular}{lcccccccccc}
+\toprule
+\textbf{Model} & \textbf{Cls.} & \textbf{Clust.} & \textbf{PairCls.} & \textbf{Rerank} & \textbf{Retr.} & \textbf{STS} & \textbf{Summ.} & \textbf{Avg.} & \textbf{Speed}\\
+\midrule
+\multicolumn{9}{l}{\textbf{\textit{Backbone: Qwen3-0.6B}}} \\
+FP16 teacher & 86.37 & 55.48 & 82.56 & 43.89 & 55.34 & 81.15 & 31.87 & 67.95 & 364.36 \\ \hdashline[1pt/1pt]
+% \method{}-1bit  & 85.54 & 53.00 & 80.67 & 39.66 & 46.06 & 80.16 & 27.91 & 64.38 \\
+% \method{}-2bit  & 85.71 & 53.07 & 80.93 & 40.52 & 47.33 & 80.27 & 27.10 & 64.81 \\
+% \method{}-4bit  & 86.15 & 54.74 & 82.21 & 41.97 & 53.87 & 81.32 & 30.08 & 67.28 \\
+% \method{}-8bit  & 86.19 & 54.83 & 82.33 & 42.35 & 54.21 & 81.33 & 31.34 & 67.45 \\
+\method{} & 86.49 & 55.42 & 82.30 & 43.41 & 54.03 & 81.15 & 32.06 & 67.60 & \textbf{830.50}\\
+\midrule
+\multicolumn{9}{l}{\textbf{\textit{Backbone: Gemma3-270M}}} \\
+FP16 teacher & 86.54 & 53.85 & 80.67 & 43.38 & 52.97 & 80.57 & 28.36 & 66.71 & 1181.28 \\ \hdashline[1pt/1pt]
+% \method{}-1bit  & 83.83 & 51.15 & 79.36 & 40.55 & 42.53 & 81.05 & 29.84 & 63.01 \\
+% \method{}-2bit  & 83.91 & 51.25 & 79.64 & 41.19 & 43.22 & 80.88 & 30.30 & 63.24 \\
+% \method{}-4bit  & 84.99 & 52.23 & 80.91 & 42.17 & 51.11 & 81.16 & 32.55 & 65.96 \\
+% \method{}-8bit  & 85.26 & 53.07 & 80.47 & 42.25 & 51.50 & 81.09 & 32.96 & 66.11 \\
+\method{} & 85.25 & 53.07 & 80.47 & 42.14 & 51.47 & 81.09 & 32.97 & 66.10 & \textbf{2055.47} \\
+\bottomrule
+\end{tabular}}
+\label{tab:main-results}
+\end{table*}
+
+\paragraph{Training data.}
+% \paragraph{Continual Pre-training.}
+% The continual pre-training stage uses large-scale text-pair data in the same contrastive learning format.
+For continual pre-training, following Multilingual E5~\cite{wang2024multilingual}, we train \method{} on 1B text pairs.
+For supervised fine-tuning, we train \method{} on the publicly available training data provided by BGE-en-ICL~\cite{li2024making}. More details on training data are available in Appendix~\ref{appendix: training_data}.
+Specifically, during supervised fine-tuning, the training data are organized in a retrieval-style format, where each instance contains a query, a corresponding task instruction, a positive passage, and mined hard negatives.
+To enable instruction-aware embedding learning, we prepend the task instruction to the query side following the instruction-aware training protocol commonly used by LLM-based embedders:
+\begin{align}
+    q_{inst} = \texttt{⟨Instruct⟩}\ \{\texttt{task\ definition}\}\ \texttt{⟨query⟩}\ \{q\}
+\end{align}
+
+
+
+\paragraph{Evaluation.}
+We evaluate \method{} on Massive Multilingual Text Embedding Benchmark (MMTEB) (eng, v2)~\cite{enevoldsen2025mmteb}, which is an optimized version of MTEB~\cite{muennighoff-etal-2023-mteb}. 
+MMTEB covers diverse embedding tasks, including classification, clustering, pair classification, reranking, retrieval, semantic textual similarity (STS), and summarization.
+Following the official metrics, we use accuracy for classification, V-measure for clustering, average precision for pair classification, mean average precision (MAP) for reranking, nDCG@10 for retrieval, and Spearman correlation for STS and summarization.
+Meanwhile we also evaluate the runtime efficiency of models which reports the token throughput (tokens per second) on CPU with 8 threads.
+The evaluation instructions are provided in Appendix~\ref{appendix: evaluation}.
+% We report scores for each task type and the average across all tasks. 
+Since our goal is to study performance-preserving quantization for LLM-based text embedding, we compare our \method{} with an FP16 model based on the same backbone which is fine-tuned directly on the same supervised fine-tuning data, rather than comparing against unrelated large-scale embedding systems.
+% we use the FP16 model with the same backbone as the primary reference rather than comparing against unrelated large-scale embedding systems.
+
+\paragraph{Implementation details.}
+We use a batch size of 128 for supervised fine-tuning, and set $\tau$ in Eq~\ref{eq:cpt-loss}, ~\ref{eq:contrastive-loss} and ~\ref{eq:score-distribution} as 0.02. The number of hard negatives in supervised fine-tuning data is set as 7.
+For each backbone, the full-precision teacher is trained on the supervised data using a learning rate of 5e-6, 
+% The \method{} is initialized from the same pretrained backbone after BitNet-style conversion. We first perform continual contrastive pre-training on large-scale text pairs, and then conduct supervised fine-tuning on the same data used for teacher training, using in-batch negatives and mined hard negatives. During supervised low-bit training, the teacher is fixed and only provides distillation targets.
+and for \method{}, the learning rate of distillation-based supervised fine-tuning is set as 3e-5.
+% During distillation-based supervised fine-tuning, the low-bit \method{} is trained with a learning rate of 3e-5. 
+The coefficient of similarity-distribution distillation is set to $\lambda_s=0.2$, and the coefficient of multi-head attention distillation is set to $\lambda_a=10^4$. Following MiniLM-style distillation~\cite{wang2020minilm}, we distill attention relations from a single transformer layer, where we use layer 18 in the Qwen3-0.6B and layer 10 in the Gemma3 270M. 
+% During multi-precision embedding training, we optimize over $\{1,2,4,8,16\}$-bit output embeddings by averaging the corresponding losses. 
+
+% At evaluation, \method{}-$b$bit denotes the same trained low-bit encoder whose output embeddings are stored and scored at $b$-bit precision; the 16-bit branch uses the unquantized output vector.
+
+% The full-precision teacher is trained with a learning rate of $5\times10^{-6}$, and the low-bit embedder is trained with a learning rate of $3\times10^{-5}$. For distillation, the coefficient of similarity-distribution distillation is set to $\lambda_s=0.2$, and the coefficient of multi-head attention distillation is set to $\lambda_a=10^4$. Following MiniLM-style distillation, we distill attention relations from a single layer rather than all layers; unless otherwise specified, we use layer 22. During multi-precision embedding training, we optimize over $\{1,2,4,8,16\}$-bit output embeddings.
+
+\subsection{Main Results}
+\label{sec:main-results}
+
+\paragraph{Overall performance.}
+We compare \method{} with the full precision teacher baselines on Qwen3-0.6B and Gemma3-270M, and report the average score for each MMTEB (eng, v2) task category and the overall average score across all tasks in Table~\ref{tab:main-results}. 
+The detailed results on individual tasks are provided in the Appendix~\ref{appendix: overall_mmteb}.
+Furthermore, for the multilingual scenarios, we also conduct experiments and evaluate on multilingual MMTEB. The experiment details are provided in Appendix~\ref{appendix: multilingual_mmteb}.
+Table~\ref{tab:main-results} shows that despite using an extreme low-bit embedding backbone, \method{} remains largely comparable to the full-precision teacher across both backbones. On Qwen3-0.6B, \method{} achieves 67.60, only 0.35 points lower than the FP16 teacher. On Gemma3-270M, \method{} obtains 66.10, closely matching the teacher score of 66.71. These small gaps indicate that BitNet-style backbone conversion, when coupled with contrastive adaptation and teacher-guided distillation, can recover most of the semantic representation quality required by text embedding tasks. 
+
+Meanwhile, \method{} substantially improves inference efficiency. On CPU with 8 threads, BITEMBED improves token throughput from 364.36 to 830.50 tokens/s on Qwen3-0.6B and from 1181.28 to 2055.47 tokens/s on Gemma3-270M, achieving approximately 2× higher CPU token throughput on both backbones. These results show that the practical utility of \method{} in computationally limited scenarios. 
+
+% delivers a significant improvement in system efficiency, achieving approximately 2× higher CPU token throughput on both backbones, which demonstrates the practical utility of \method{} in computationally limited scenarios.
+% Moreover, the same pattern holds for two different LLM backbones: Qwen3-0.6B and Gemma3-270M differ in model scale and architecture, yet \method{} consistently tracks the performance of the corresponding full-precision baseline. This suggests that the proposed framework is not specialized to a single model family, but can serve as a general recipe for constructing low-bit LLM-based embedders under different deployment budgets.
+
+
+
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.7\textwidth]{figures/precision_line.pdf}
+\caption{Performance-precision trade-off of \method{} on Qwen3-0.6B and Gemma3-270M. We report the average MMTEB (eng, v2) performance of 1-, 2-, 4-, 8-, and 16-bit output embeddings of \method{}.}
+\label{fig:precision-bar}
+\end{figure}
+
+\begin{table*}[t]
+\centering
+\small
+\caption{Ablation study on Qwen3-0.6B with 16-bit output embeddings. CPT, SD, and AD denote continual pre-training, similarity-distribution distillation, and attention-relation distillation, respectively. BitNet SFT denotes supervised fine-tuning after BitNet conversion, without continual pre-training and distillation.}
+\resizebox{\textwidth}{!}{
+\begin{tabular}{lcccccccc}
+\toprule
+\textbf{Variant} & \textbf{Cls.} & \textbf{Clust.} & \textbf{PairCls.} & \textbf{Rerank} & \textbf{Retr.} & \textbf{STS} & \textbf{Summ.} & \textbf{Avg.} \\
+\midrule
+\method{} & 86.49 & 55.42 & 82.30 & 43.41 & 54.03 & 81.15 & 32.06 & 67.60 \\ \hdashline[1pt/1pt]
+w/o. SubLN & 85.31 & 52.80 & 79.90 & 41.16 & 51.01 & 79.57 & 31.34 & 65.48 \\
+w/o. AD & 85.70 & 53.21 & 82.56 & 41.85 & 52.89 & 80.50 & 30.19 & 66.49 \\
+w/o. SD & 86.12 & 52.95 & 82.53 & 42.23 & 51.40 & 81.40 & 29.97 & 66.37 \\
+w/o. SD \& AD & 85.17 & 52.20 & 79.48 & 42.23 & 49.42 & 78.88 & 29.07 & 64.76 \\
+w/o. CPT & 84.99 & 52.84 & 79.02 & 41.31 & 48.00 & 80.26 & 30.84 & 64.77 \\
+BitNet SFT & 77.72 & 48.79 & 72.77 & 40.39 & 39.73 & 75.35 & 29.13 & 58.92 \\
+\bottomrule
+\end{tabular}}
+\label{tab:ablation}
+\end{table*}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{figures/task_type_drop_heatmap.pdf}
+\caption{Task-type sensitivity on MMTEB (eng, v2). Columns 1, 2, 4, and 8 report the performance differences relative to the 16-bit embedding obtained from \method{} under lower precision. The \method{} column reports performance differences between \method{} and the full-precision teacher.}
+% \caption{Task-type sensitivity to output embedding quantization on MMTEB (eng, v2). Each cell reports the non-negative performance drop from the corresponding 16-bit \method{} embedding under a lower embedding precision; darker green indicates larger degradation.}
+\label{fig:task-type-drop}
+\end{figure}
+
+% \begin{figure}[t]
+% \centering
+
+% \begin{subfigure}[t]{0.49\linewidth}
+%     \centering
+%     \includegraphics[width=\linewidth]{figures/task_type_drop_heatmap.pdf}
+%     \caption{Task-type sensitivity on MMTEB (eng, v2).}
+%     \label{fig:task-type-drop}
+% \end{subfigure}
+% \hfill
+% \begin{subfigure}[t]{0.49\linewidth}
+%     \centering
+%     \includegraphics[width=\linewidth]{figures/distillation_layer.pdf}
+%     \caption{Effect of the attention-relation distillation layer selection.}
+%     \label{fig:distillation-layer}
+% \end{subfigure}
+
+% \caption{
+% (a) Columns 1, 2, 4, and 8 report the performance differences relative to the 16-bit embedding obtained from \method{} under lower precision. The \method{} column reports performance differences between \method{} and the full-precision teacher.
+% (b) Qwen3-0.6B is evaluated on even layers from 2 to 28, while Gemma3-270M is evaluated on even layers from 2 to 18.
+% }
+% \label{fig:analysis-combined}
+% \end{figure}
+
+
+\paragraph{Multi-precision embedding performance.}
+Figure~\ref{fig:precision-bar} further demonstrates the effect of output embedding precision. With multi-precision training, a single \method{} checkpoint supports multiple output embedding storage precisions and therefore offers a controllable trade-off between embedding quality and vector-index cost. 
+The 8-bit and 4-bit embeddings are nearly lossless compared with the 16-bit branch on both backbones. 
+% For Qwen3-0.6B, the average scores are 67.55 and 67.45, compared with 67.60 at 16-bit; for Gemma3-270M, the corresponding scores are 66.11 and 65.96, compared with 66.10 at 16-bit. 
+These results show that moderate output quantization can substantially reduce storage without materially changing downstream embedding quality. Under more aggressive compression, the 1-bit and 2-bit output embeddings still preserve usable performance, achieving 64.43 and 64.90 on Qwen3-0.6B and 63.01 and 63.24 on Gemma3-270M. Although these settings introduce larger quantization noise, they reduce the storage by roughly $16\times$ and $8\times$ compared with full precision, making them attractive for storage-constrained retrieval scenarios. Overall, the multi-precision training strategy enables practitioners to select an embedding precision according to deployment constraints while retaining most of the semantic utility of the original embedding. Detailed experiments results for different embedding precisions are provided in Appendix~\ref{appendix: multi_precision}.
+
+
+% Performance degradation is more pronounced at 1-bit and 2-bit output precision, especially for retrieval and reranking. These task types depend directly on fine-grained score ordering among candidate passages, and are therefore more sensitive to quantization noise in the embedding space. In contrast, classification and STS remain relatively stable across precisions, indicating that the low-bit embeddings still preserve broad semantic structure even when the vector representation is highly compressed.
+
+% \begin{figure}[t]
+% \centering
+% \fbox{
+% \begin{minipage}[c][1.35in][c]{0.92\linewidth}
+% \centering
+% MMTEB English average score vs. embedding bit-width.
+% \end{minipage}}
+% \caption{Performance--precision trade-off of \method{} on Qwen3-0.6B and Gemma3-270M, measured by average MMTEB English score under 1-, 2-, 4-, 8-, and 16-bit output embeddings.}
+% \label{fig:precision-curve}
+% \end{figure}
+
+\subsection{Ablation Study}
+\label{sec:ablation}
+
+We conduct ablations on Qwen3-0.6B to quantify the contribution of each component. Table~\ref{tab:ablation} reports results with 16-bit output embeddings on MMTEB (eng, v2). 
+As shown, removing SubLN reduces the average score from 67.60 to 65.48, showing that the additional normalization modules are important for stabilizing extreme low-bit embedding training. 
+% This result supports our motivation that ternary weights and quantized activations make the backbone more sensitive to activation scale drift, and that local normalization helps preserve representation quality under quantization.
+Meanwhile, distillation also plays a critical role. Removing attention-relation and similarity-distribution distillation respectively reduces the average score to 66.49 and 66.37, and removing both causes a larger drop to 64.76, indicating that teacher guidance is important for recovering the representation quality of the low-bit embedder.
+% removing either distillation signal reduces performance, where using only score distillation obtains 66.49, while using only attention distillation obtains 66.37. Removing both distillation losses causes a larger drop to 64.76, showing that teacher guidance is important for recovering the representation quality of the low-bit embedder.
+Continual contrastive pre-training is similarly critical. Without it, the performance of \method{} drops to 64.77, which demonstrates that continual pre-training rebuilds a broad semantic space after extreme quantization.
+Finally, directly fine-tuning the converted BitNet-style backbone without continual pre-training and distillation achieves only 58.92 average score, indicating that extreme low-bit conversion substantially disrupts the embedding space and cannot be recovered by supervised fine-tuning alone.
+% Direct low-bit SFT reduces the average score to 58.92. These results indicate that continual pre-training and teacher-guided distillation address complementary challenges: the former rebuilds a broad semantic space after extreme quantization, while the latter transfers fine-grained similarity and attention-structure information from the full precision teacher.
+
+\subsection{Analysis}
+\label{sec:analysis}
+
+\paragraph{Task-type sensitivity to quantization.}
+To understand the task-level sensitivity of the extreme low-bit \method{}, we compare \method{} with the full-precision teacher across different task types. As shown in the right column of Figure~\ref{fig:task-type-drop}, the \method{} remains close to the teacher on most task types, and even improves on some categories such as classification and summarization. The remaining gaps are more substantial on retrieval, which is typically harder with encoding longer documents and further embedding matching. 
+Nevertheless, \method{} still maintains strong performance, suggesting that BitNet-style backbone quantization preserves most of the semantic structure needed by LLM-based embedders.
+% This suggests that BitNet-style backbone quantization preserves broad semantic structure well, but ranking-oriented tasks are more sensitive to small changes in representation geometry because they depend on fine-grained ordering among many candidate passages.
+
+
+
+Then we analyze the sensitivity introduced by quantizing output embeddings of \method{}. The 1-, 2-, 4-, and 8-bit columns in Figure~\ref{fig:task-type-drop} report differences relative to the original 16-bit embedding obtained from \method{}. Retrieval is again the most sensitive task type.
+% especially at 1-bit and 2-bit precision, with changes of $-8.18$ and $-6.86$ points on Qwen3-0.6B and $-8.94$ and $-8.25$ points on Gemma3-270M. 
+% Reranking and summarization also show degradation under aggressive output quantization, although the effect is smaller than retrieval. 
+In contrast, classification, pair classification, and STS are more stable. 
+This suggests that extreme low-bit output embeddings may mainly affect the fine-grained information required by retrieval, while still retaining sufficient semantic for tasks that rely on broader semantic separation. Overall, \method{} preserves overall semantic structure even at very low precision; with moderate low-bit quantization, it can retain performance across all task types while substantially reducing embedding storage cost.
+% This indicates that low-bit output embeddings mainly affect the fine-grained similarity ordering required by retrieval, while retaining enough semantic information for tasks that rely on coarser semantic separation or pairwise consistency. Overall, \method{} preserves broad semantic structure even at very low precision, while high-recall ranking tasks benefit most from using moderate embedding precision, such as 4-bit or higher.
+
+% \begin{figure}[t]
+% \centering
+% \includegraphics[width=0.7\linewidth]{figures/distillation_layer.pdf}
+% \caption{Effect of the attention-relation distillation layer selection. Qwen3-0.6B is evaluated on even layers from 2 to 28, while Gemma3-270M is evaluated on even layers from 2 to 18.}
+% \label{fig:distillation-layer}
+% \end{figure}
+
+% \begin{figure}[t]
+% \centering
+% \includegraphics[width=\linewidth]{figures/mrl_comparison.pdf}
+% \caption{Comparison between \method{} and Matryoshka Representation Learning (MRL) on Qwen3-0.6B under matched storage budgets. The x-axis label $1/X$ means that the storage budget is $1/X$ of the original 1024-dimensional 16-bit output embedding. The corresponding \method{} precisions are 1, 2, 4, 8, and 16 bits, while the corresponding MRL dimensions are 64, 128, 256, 512, and 1024.}
+% \label{fig:mrl-comparison}
+% \end{figure}
+
+\begin{figure}[t]
+\centering
+\begin{minipage}[t]{0.48\linewidth}
+    \centering
+    \includegraphics[width=\linewidth]{figures/distillation_layer.pdf}
+    \caption{Effect of the attention-relation distillation layer selection. Qwen3-0.6B is evaluated on even layers from 2 to 28, while Gemma3-270M is evaluated on even layers from 2 to 18.}
+    \label{fig:distillation-layer}
+\end{minipage}
+\hfill
+\begin{minipage}[t]{0.48\linewidth}
+    \centering
+    \includegraphics[width=\linewidth]{figures/mrl_comparison.pdf}
+    \caption{Comparison between \method{} and MRL. The $1/X$ means that the storage budget is $1/X$ of the original output embedding. The corresponding \method{} precisions are 1, 2, 4, 8, and 16 bits, while the corresponding MRL dimensions are 64, 128, 256, 512, and 1024.}
+    \label{fig:mrl-comparison}
+\end{minipage}
+\end{figure}
+
+
+% To understand how output embedding quantization affects different embedding tasks, we compare each low-precision setting with the 16-bit embedding of \method{} and visualize the performance drop by task type in Figure~\ref{fig:task-type-drop}. The heatmap shows a clear task-dependent pattern. Retrieval is the most sensitive task type on both backbones, especially at 1-bit and 2-bit precision, with drops of 8.18 and 6.86 points on Qwen3-0.6B and 8.94 and 8.25 points on Gemma3-270M. Reranking and summarization also show visible degradation under aggressive quantization, although the effect is smaller than retrieval. In contrast, classification, pair classification, and STS are more stable, and their drops become marginal at 4-bit and above. This pattern is consistent with the nature of dense retrieval: retrieval and reranking depend on fine-grained score ordering among many candidate passages, so small perturbations in cosine similarity can change nearest-neighbor rankings. Classification and STS, by comparison, rely more on coarse semantic separation or pairwise semantic consistency, making them less sensitive to low-bit vector noise. Overall, the analysis suggests that \method{} preserves broad semantic structure even at very low precision, while high-recall ranking tasks benefit most from using 4-bit or higher embeddings.
+
+
+
+\paragraph{Effect of attention-relation distillation layer}
+We further study the strategies for selecting the attention-relation distillation layer. Figure~\ref{fig:distillation-layer} reports the average MMTEB (eng, v2) performance when distilling attention relations from different layers. For Qwen3-0.6B, performance improves substantially from earlier layers to the middle-later layers and peaks at layer 18. For Gemma3-270M, the best results are obtained around layers 10 and 12, while earlier layers are consistently weaker. This trend is consistent across the two backbones: middle-to-later layers provide more effective distillation signals.
+One possible explanation is that compared to earlier layers which mainly encode local lexical or syntactic patterns, middle-to-later layers better capture the semantic interactions that determine the final embedding space. Very late layers do not always improve performance further, suggesting that the most useful relation information for embedding distillation lies in the semantically rich but not overly specialized part of the network.
+
+
+
+
+\paragraph{Effect of Multi-precision Embedding Training}
+To explore the effect of multi-precision embedding training, we further compare multi-precision embedding training with a post-hoc quantization baseline that directly quantizes embeddings without exposing the model to multiple precisions during training. Table~\ref{tab:mp-analysis} reports results on Qwen3-0.6B, and detailed results are provided in Appendix~\ref{appendix:post-hoc}. Multi-precision training consistently improves performance, with larger gains at 1-, 2-, and 4-bit settings. The improvement is particularly visible on retrieval, where our method improves 1-bit and 2-bit embeddings by 2.64 and 3.10 points, respectively.
+The comparison shows that by exposing \method{} to multiple embedding precisions during optimization, \method{} learns embeddings whose similarity structure is more robust. 
+% This is especially beneficial for retrieval, where small score perturbations can alter the nearest-neighbor ranking.
+
+
+\begin{table}[t]
+\centering
+\small
+\caption{Effect of multi-precision embedding training on Qwen3-0.6B. ``Post'' denotes post-hoc embedding quantization without multi-precision training.}
+\begin{tabular}{lcccc}
+\toprule
+\textbf{Bits} & \textbf{\method{}} & \textbf{Post} & \textbf{$\text{Retr.}_\text{\method{}}$} & \textbf{$\text{Retr.}_\text{Post}$} \\
+\midrule
+1  & 64.43 & 63.71 & 45.85 & 43.21 \\
+2  & 64.90 & 64.03 & 47.17 & 44.07 \\
+4  & 67.45 & 66.31 & 53.86 & 53.05 \\
+8  & 67.55 & 67.29 & 54.03 & 53.58 \\
+16 & 67.60 & 67.31 & 54.03 & 53.55 \\
+\bottomrule
+\end{tabular}
+\label{tab:mp-analysis}
+\end{table}
+
+\paragraph{Comparison with Matryoshka Representation Learning}
+We further compare \method{} with Matryoshka Representation Learning (MRL)~\cite{kusupati2022matryoshka}, which supports flexible storage by training nested prefix dimensions of the output embedding representation. We conduct experiments on Qwen3-0.6B, whose output embedding dimension is 1024, and we set the MRL dimensions to 64, 128, 256, 512, and 1024, matching the storage costs of the 1-, 2-, 4-, 8-, and 16-bit output embeddings of \method{} respectively for a fair comparison under the same embedding storage budgets.
+As shown in Figure~\ref{fig:mrl-comparison}, \method{} achieves better performance under all other storage budgets. Although MRL is better at the 1/8 storage setting, outperforming BITEMBED by 0.44, at the 1/16, 1/4, 1/2, and full-storage settings, \method{} improves the average MMTEB score over MRL by 1.08, 1.27, 0.72, and 0.30 points.
+These results suggest that compared with MRL, \method{} can keep the complete embedding space and learns to make it robust under low-bit reconstruction, allowing more semantic factors to participate in similarity computation even when the storage budget is small. Therefore, under the same storage budgets, our proposed multi-precision embedding quantization provides a more effective trade-off between embedding quality and storage efficiency.

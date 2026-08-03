@@ -45,3 +45,24 @@ poetry.toml
 
 build/
 logs/
+
+# LaTeX
+
+*.aux
+*.bbl
+*.bcf
+*.blg
+*.fdb_latexmk
+*.fls
+*.lof
+*.lot
+*.nav
+*.out
+*.snm
+*.synctex
+*.synctex.gz
+*.toc
+*.vrb
+*.xdv
+*-blx.bib
+*.run.xml

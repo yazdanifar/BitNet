@@ -1,0 +1,208 @@
+\documentclass{article}
+
+% if you need to pass options to natbib, use, e.g.:
+%     \PassOptionsToPackage{numbers, compress}{natbib}
+% before loading neurips_2026
+\PassOptionsToPackage{numbers, compress}{natbib}
+% The authors should use one of these tracks.
+% Before accepting by the NeurIPS conference, select one of the options below.
+% 0. "default" for submission
+% \usepackage[final]{neurips_2026}
+% \usepackage{subcaption}
+
+% \usepackage[T1]{fontenc}
+% the "default" option is equal to the "main" option, which is used for the Main Track with double-blind reviewing.
+% 1. "main" option is used for the Main Track
+%  \usepackage[main]{neurips_2026}
+% 2. "position" option is used for the Position Paper Track
+%  \usepackage[position]{neurips_2026}
+% 3. "eandd" option is used for the Evaluations & Datasets Track
+ % \usepackage[eandd]{neurips_2026}
+% 4. "creativeai" option is used for the Creative AI Track
+%  \usepackage[creativeai]{neurips_2026}
+% 5. "sglblindworkshop" option is used for the Workshop with single-blind reviewing
+ % \usepackage[sglblindworkshop]{neurips_2026}
+% 6. "dblblindworkshop" option is used for the Workshop with double-blind reviewing
+%  \usepackage[dblblindworkshop]{neurips_2026}
+
+% After being accepted, the authors should add "final" behind the track to compile a camera-ready version.
+% 1. Main Track
+ % \usepackage[main, final]{neurips_2026}
+% 2. Position Paper Track
+%  \usepackage[position, final]{neurips_2026}
+% 3. Evaluations & Datasets Track
+ % \usepackage[eandd, final]{neurips_2026}
+% 4. Creative AI Track
+%  \usepackage[creativeai, final]{neurips_2026}
+% 5. Workshop with single-blind reviewing
+%  \usepackage[sglblindworkshop, final]{neurips_2026}
+% 6. Workshop with double-blind reviewing
+%  \usepackage[dblblindworkshop, final]{neurips_2026}
+% Note. For the workshop paper template, both \title{} and \workshoptitle{} are required, with the former indicating the paper title shown in the title and the latter indicating the workshop title displayed in the footnote.
+% For workshops (5., 6.), the authors should add the name of the workshop, "\workshoptitle" command is used to set the workshop title.
+% \workshoptitle{WORKSHOP TITLE}
+
+% "preprint" option is used for arXiv or other preprint submissions
+\usepackage[preprint]{neurips_2026}
+\usepackage{subcaption}
+
+% to avoid loading the natbib package, add option nonatbib:
+%    \usepackage[nonatbib]{neurips_2026}
+
+\usepackage[utf8]{inputenc} % allow utf-8 input
+\usepackage[T1]{fontenc}    % use 8-bit T1 fonts
+\usepackage{hyperref}       % hyperlinks
+\usepackage{url}            % simple URL typesetting
+\usepackage{booktabs}       % professional-quality tables
+\usepackage{amsfonts}       % blackboard math symbols
+\usepackage{nicefrac}       % compact symbols for 1/2, etc.
+\usepackage{microtype}      % microtypography
+\usepackage{xcolor}         % colors
+
+\usepackage{graphicx}
+\usepackage{arydshln}
+\usepackage{amsmath}
+\usepackage{amssymb}
+
+
+
+% Note. For the workshop paper template, both \title{} and \workshoptitle{} are required, with the former indicating the paper title shown in the title and the latter indicating the workshop title displayed in the footnote. 
+\newcommand{\method}{\textsc{BitEmbed}}
+\title{BitNet Text Embeddings}
+
+
+% The \author macro works with any number of authors. There are two commands
+% used to separate the names and addresses of multiple authors: \And and \AND.
+%
+% Using \And between authors leaves it to LaTeX to determine where to break the
+% lines. Using \AND forces a line break at that point. So, if LaTeX puts 3 of 4
+% authors names on the first line, and the last on the second line, try using
+% \AND instead of \And before the third author name.
+
+
+\author{%
+  % Zhen Li \\
+  % \And
+  % Xin Huang \\
+  % \And
+  % Liang Wang \\
+  % \And
+  % Nan Yang \\
+  % \And
+  % Ting Song \\
+  % \And
+  % Yan Xia \\
+  % \And
+  % Xun Wu \\
+  % \And
+  % Shaohan Huang \\
+  % \And
+  % Huishuai Zhang \\
+  % \And
+  % Furu Wei \\
+  % \And
+  % Dongyan Zhao \\
+  Zhen Li\textsuperscript{1}\thanks{Work done during internship at Microsoft Research.} \quad Xin Huang\textsuperscript{2} \quad Liang Wang\textsuperscript{2} \quad Nan Yang\textsuperscript{2} \quad Ting Song\textsuperscript{2} \quad Yan Xia\textsuperscript{2} \quad Xun Wu\textsuperscript{2} \And \quad Shaohan Huang\textsuperscript{2} \quad Huishuai Zhang\textsuperscript{1} \quad Furu Wei\textsuperscript{2} \quad Dongyan Zhao\textsuperscript{1} \\
+  \textsuperscript{1}Peking University \quad \textsuperscript{2}Microsoft Research \\
+  % \vspace{0.5}
+  \url{https://aka.ms/GeneralAI}
+  % Department of Computer Science\\
+  % Cranberry-Lemon University\\
+  % Pittsburgh, PA 15213 \\
+  % \texttt{hippo@cs.cranberry-lemon.edu} \\
+  % examples of more authors
+  % \And
+  % Coauthor \\
+  % Affiliation \\
+  % Address \\
+  % \texttt{email} \\
+  % \AND
+  % Coauthor \\
+  % Affiliation \\
+  % Address \\
+  % \texttt{email} \\
+  % \And
+  % Coauthor \\
+  % Affiliation \\
+  % Address \\
+  % \texttt{email} \\
+  % \And
+  % Coauthor \\
+  % Affiliation \\
+  % Address \\
+  % \texttt{email} \\
+}
+
+
+\begin{document}
+
+
+\maketitle
+\begin{abstract}
+  LLM-based text embedders have substantially improved retrieval and semantic representation quality, but their deployment remains costly: large backbone models slow down embedding inference, while high-dimensional full-precision embeddings impose substantial storage and bandwidth overhead on large-scale indexes. In this paper, we present \method{}, an extreme low-bit framework for LLM-based text embedding that jointly targets encoding efficiency and vector storage. \method{} converts pretrained LLM backbones into BitNet-style embedding encoders with ternary weights, quantized activations, and lightweight normalization refinement. The converted model is adapted to representation learning through continual contrastive pre-training, followed by supervised contrastive fine-tuning with both similarity-distribution distillation and attention-relation distillation from a full-precision teacher. Beyond quantizing the backbone, \method{} further trains output embeddings to support multiple storage precisions meeting different storage needs in various scenarios. Experiments on MMTEB (eng, v2) with Qwen3-0.6B and Gemma3-270M show that \method{} is largely comparable to full precision teacher embedders.
+Moreover, \method{} flexibly obtains text embeddings of various precisions, achieving a trade-off between performance and storage cost.
+Our model is publicly available at \url{https://huggingface.co/microsoft/bitnet-embedding-0.6b}.
+\end{abstract}
+
+\input{sections/introduction}
+\input{sections/related_work}
+\input{sections/method}
+\input{sections/experiments_analysis}
+
+\section{Conclusion}
+In this paper, we presented \method{}, an extreme low-bit framework for LLM-based text embeddings that jointly addresses encoding efficiency and embedding storage. \method{} converts pretrained LLM backbones into BitNet-style embedders, adapting with continual contrastive pre-training, and improves representation capabilities through supervised contrastive learning with similarity-distribution and attention-relation distillation. Furthermore \method{} supports multi-precision output embeddings, enabling a single model to serve different storage budgets. Experiments on MMTEB (eng, v2) show that \method{} remains close to full-precision teachers, suggesting that extreme low-bit training is a promising direction for efficient semantic representation.
+
+\bibliographystyle{plainnat}
+\bibliography{sample-base}
+
+\appendix
+\section{Training Data}
+\label{appendix: training_data}
+
+
+Following BGE-en-ICL~\cite{li2024making}, our training data contains retrieval, reranking, classification, clustering, and STS tasks:
+
+\begin{itemize}
+    \item \emph{Retrieval:} ELI5\cite{fan2019eli5}, HotpotQA\cite{yang2018hotpotqa}, FEVER\cite{thorne2018fever}, MSMARCO passage and document ranking\cite{nguyen2016ms}, NQ\cite{karpukhin2020dense}, NLI\cite{gao2021simcse}, SQuAD\cite{karpukhin2020dense}, TriviaQA\cite{karpukhin2020dense}, Quora Duplicate Questions\cite{quora-question-pairs}, Arguana\cite{wachsmuth2018retrieval}, FiQA\cite{maia201818}.
+
+\item \emph{Reranking:} SciDocsRR~\cite{cohan2020specter}, StackOverFlowDupQuestions~\cite{liu2018linkso}.
+
+\item \emph{Classification:} AmazonReviewsClassification~\cite{mcauley2013hidden}, AmazonCounterfactualClassification~\cite{o2021wish}, Banking77Classification~\cite{casanueva2020efficient}, EmotionClassification~\cite{saravia2018carer}, TweetSentimentExtractionClassification~\cite{tweet-sentiment-extraction}, MTOPIntentClassification~\cite{li2020mtop}, IMDBClassification~\cite{maas2011learning}, ToxicConversationsClassification~\cite{enevoldsen2025mmteb}.
+
+\item \emph{Clustering:} {Arxiv / Biorxiv / Medrxiv / Reddit / StackExchange} Clustering {S2S/P2P}, TwentyNewsgroupsClustering~\cite{lang1995newsweeder}.
+
+\item \emph{STS:} STS12~\cite{agirre2012semeval}, STS22~\cite{chen2022semeval}, STS-Benchmark~\cite{cer2017semeval}.
+
+\end{itemize}
+\input{extra/instruction_table}
+\input{extra/mmteb_detail}
+\input{extra/multilingual_mmteb}
+\input{extra/multi_precision}
+\input{extra/post_precision}
+The total training set includes 2.1 million samples.
+
+\section{Evaluation Details}
+\label{appendix: evaluation}
+% We evaluate our \method{} on MMTEB (eng, v2), which includes classification, clustering, pair classification, reranking, retrieval, semantic textual similarity (STS), and summarization tasks. The 
+The instruction for evaluation on MMTEB (eng, v2) is shown in Table~\ref{tab:app_instr}.
+
+\section{Performance on MMTEB}
+\subsection{Performance Details on MMTEB (eng, v2)}
+\label{appendix: overall_mmteb}
+The experiments results of \method{} and teacher models based on Qwen3-0.6B and Gemma3-270M across all tasks on MMTEB (eng, v2) are available in Table~\ref{tab:mmteb_detail}.
+
+\subsection{Performance on Multilingual MMTEB}
+\label{appendix: multilingual_mmteb}
+We demonstrate the performance on multilingual MMTEB of \method{} based on Qwen3-0.6B and Gemma3-270M in Table~\ref{tab:multilingual_mmteb}. In multilingual scenarios, we conduct BitNet-style quantization based on the backbone models, and conduct continual pre-training following multilingual E5~\cite{wang2024multilingual}. Then we conduct distillation-based superivised fine-tuning utilizing the traning data same as harrier-oss-v1\footnote{https://huggingface.co/microsoft/harrier-oss-v1-0.6b}.
+% The experiments results of \method{} based on Qwen3-0.6B and Gemma3-270M across task categories on multilingual MMTEB are available in Table~\ref{tab:multilingual_mmteb}.
+
+\subsection{Multi-precision embedding performance on MMTEB (eng, v2)}
+\label{appendix: multi_precision}
+We demonstrate the performance on MMTEB (eng, v2) of \method{} with multi-precision output embeddings in Table~\ref{tab:multi-precision}.
+
+\subsection{Performance of post-hoc quantization baselines on MMTEB (eng, v2)}
+\label{appendix:post-hoc}
+We demonstrate the performance on MMTEB (eng, v2) of post-hoc quantization baseline with multi-precision output embeddings in Table~\ref{tab:post-hoc}.
+
+
+\end{document}

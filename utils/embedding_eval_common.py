@@ -39,7 +39,7 @@ MODEL_PAIRS: Dict[str, Dict[str, str]] = {
 }
 
 # Published MTEB suite used for the main teacher/student quality comparison.
-DEFAULT_BENCHMARK = "MTEB(eng, v2)"
+DEFAULT_BENCHMARK = "MTEB(Multilingual, v2)"
 
 # Small verification subset referenced in docs/bitnet-embeddings-i2s-guide.md §3.4.
 QUICK_TASKS: Tuple[str, ...] = (
@@ -53,29 +53,48 @@ QUICK_TASKS: Tuple[str, ...] = (
     "STSBenchmark",
 )
 
-# References must be scoped to the exact benchmark. Values from the broader
-# multilingual MTEB-v2 table are intentionally not compared with the English suite.
+# Category means from docs/bitembed/extra/multilingual_mmteb.tex (Multilingual MMTEB).
 PUBLISHED_REFERENCE: Dict[str, Dict[str, Dict[str, float]]] = {
-    "MTEB(eng, v2)": {
+    "MTEB(Multilingual, v2)": {
         "microsoft/harrier-oss-v1-0.6b": {
-            "Classification": 86.37,
-            "Clustering": 55.48,
-            "PairClassification": 82.56,
-            "Reranking": 43.89,
-            "Retrieval": 55.34,
-            "STS": 81.15,
-            "Summarization": 31.87,
-            "mean": 67.95,
+            "BitextMining": 82.85,
+            "Classification": 73.88,
+            "Clustering": 54.00,
+            "PairClassification": 82.07,
+            "Reranking": 63.16,
+            "Retrieval": 70.15,
+            "STS": 77.09,
+            "mean": 69.00,
         },
         "microsoft/bitnet-embedding-0.6b": {
-            "Classification": 86.49,
-            "Clustering": 55.42,
-            "PairClassification": 82.30,
-            "Reranking": 43.41,
-            "Retrieval": 54.03,
-            "STS": 81.15,
-            "Summarization": 32.06,
-            "mean": 67.60,
+            "BitextMining": 81.47,
+            "Classification": 72.65,
+            "Clustering": 53.06,
+            "PairClassification": 80.47,
+            "Reranking": 62.12,
+            "Retrieval": 68.33,
+            "STS": 74.97,
+            "mean": 67.49,
+        },
+        "microsoft/harrier-oss-v1-270m": {
+            "BitextMining": 81.54,
+            "Classification": 71.84,
+            "Clustering": 52.51,
+            "PairClassification": 80.12,
+            "Reranking": 61.90,
+            "Retrieval": 66.38,
+            "STS": 75.35,
+            "mean": 66.55,
+        },
+        "microsoft/bitnet-embedding-270m": {
+            "BitextMining": 80.47,
+            "Classification": 71.09,
+            "Clustering": 52.37,
+            "PairClassification": 79.72,
+            "Reranking": 60.50,
+            "Retrieval": 66.71,
+            "STS": 74.35,
+            "mean": 66.26,
         },
     },
 }

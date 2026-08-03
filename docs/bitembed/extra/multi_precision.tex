@@ -1,0 +1,26 @@
+\begin{table*}[t]
+\centering
+\small
+\resizebox{\textwidth}{!}{
+\begin{tabular}{lccccccccc}
+\toprule
+\textbf{Model} & \textbf{Cls.} & \textbf{Clust.} & \textbf{PairCls.} & \textbf{Rerank} & \textbf{Retr.} & \textbf{STS} & \textbf{Summ.} & \textbf{Avg.}\\
+\midrule
+\multicolumn{9}{l}{\textbf{\textit{Backbone: Qwen3-0.6B}}} \\
+\method{}-1bit  & 85.69 & 52.95 & 80.71 & 40.98 & 45.85 & 79.75 & 31.89 & 64.43 \\
+\method{}-2bit  & 85.77 & 53.25 & 80.88 & 41.61 & 47.17 & 79.92 & 31.82 & 64.9 \\
+\method{}-4bit  & 86.19 & 55.24 & 82.2  & 43.19 & 53.86 & 81.12 & 32.11 & 67.45 \\
+\method{}-8bit  & 86.19 & 55.4  & 82.3  & 43.46 & 54.03 & 81.16 & 32.15 & 67.55 \\
+\method{}-16bit & 86.49 & 55.42 & 82.30 & 43.41 & 54.03 & 81.15 & 32.06 & 67.60 \\
+\midrule
+\multicolumn{9}{l}{\textbf{\textit{Backbone: Gemma3-270M}}} \\
+\method{}-1bit  & 83.83 & 51.15 & 79.36 & 40.55 & 42.53 & 81.05 & 29.84 & 63.01 \\
+\method{}-2bit  & 83.91 & 51.25 & 79.64 & 41.19 & 43.22 & 80.88 & 30.30 & 63.24 \\
+\method{}-4bit  & 84.99 & 52.23 & 80.91 & 42.17 & 51.11 & 81.16 & 32.55 & 65.96 \\
+\method{}-8bit  & 85.26 & 53.07 & 80.47 & 42.25 & 51.50 & 81.09 & 32.96 & 66.11 \\
+\method{}-16bit & 85.25 & 53.07 & 80.47 & 42.14 & 51.47 & 81.09 & 32.97 & 66.10 \\
+\bottomrule
+\end{tabular}}
+\caption{Performance on MMTEB (eng, v2) across multi-precision output embeddings of \method{}. The ``-$b$bit" denotes the output embeddings of \method{} are stored and scored at $b$-bit precision.}
+\label{tab:multi-precision}
+\end{table*}

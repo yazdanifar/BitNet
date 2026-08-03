@@ -60,10 +60,6 @@ They achieve competitive performance on public benchmarks while maintaining exce
 
 ### MTEB v2 Evaluation Scores (16-bit embeddings)
 
-These model-card values are for the broader published MTEB v2 evaluation. Do
-not compare them directly with an `MTEB(eng, v2)` run; use the benchmark-scoped
-English references in the reproduction harness.
-
 | Model | Weights | Bitext | Classification | Clustering | Pair Class. | Reranking | Retrieval | STS | **Mean** |
 |---|---|---|---|---|---|---|---|---|---|
 | bitnet-embeddings-270m | 1.58-bit | 80.47 | 71.09 | 52.37 | 79.72 | 60.50 | 66.71 | 74.35 | **66.26** |
@@ -81,14 +77,14 @@ The models are trained with contrastive learning objectives on a large-scale mix
 Knowledge distillation from larger embedding models is used during training.
 The BitNet quantization is applied to all linear layers, resulting in 1.58-bit ternary weights while keeping activations in higher precision.
 
-### MMTEB (eng, v2) — BitNet 0.6B vs FP16 Teacher
+### MTEB(Multilingual, v2) — BitNet 0.6B vs FP16 Teacher
 
-| Model | Cls. | Clust. | PairCls. | Rerank. | Retr. | STS | Summ. | Avg. | Speed (t/s) |
-|-------|------|--------|----------|--------|-------|-----|-------|------|-------------|
-| FP16 Teacher | 86.37 | 55.48 | 82.56 | 43.89 | 55.34 | 81.15 | 31.87 | 67.95 | 382.15 |
-| **BitNet Embedding 0.6B** | **86.49** | **55.42** | **82.30** | **43.41** | **54.03** | **81.15** | **32.06** | **67.60** | **870.90** |
+| Model | Bitext | Cls. | Clust. | PairCls. | Rerank. | Retr. | STS | Avg. | Speed (t/s) |
+|-------|--------|------|--------|----------|--------|-------|-----|------|-------------|
+| FP16 Teacher | 82.85 | 73.88 | 54.00 | 82.07 | 63.16 | 70.15 | 77.09 | 69.00 | 382.15 |
+| **BitNet Embedding 0.6B** | **81.47** | **72.65** | **53.06** | **80.47** | **62.12** | **68.33** | **74.97** | **67.49** | **870.90** |
 
-The model achieves **67.60** average score on MMTEB (eng, v2), only **0.35 points** below the FP16 teacher, while delivering **2.28x** higher CPU throughput.
+The model achieves **67.49** average score on MTEB(Multilingual, v2), only **1.51 points** below the FP16 teacher, while delivering **2.28x** higher CPU throughput.
 
 ---
 
@@ -279,7 +275,7 @@ This repository now ships a harness to reproduce **task-wise MTEB quality**, **p
 | Script | Purpose |
 |---|---|
 | [`requirements-eval.txt`](../requirements-eval.txt) | Pinned evaluation Python deps (`mteb`, SentenceTransformers, …) |
-| [`utils/eval_mteb_embeddings.py`](../utils/eval_mteb_embeddings.py) | MTEB(eng, v2) quality + per-task timing |
+| [`utils/eval_mteb_embeddings.py`](../utils/eval_mteb_embeddings.py) | MTEB(Multilingual, v2) quality + per-task timing |
 | [`utils/benchmark_embedding_speed.py`](../utils/benchmark_embedding_speed.py) | Harrier F16 vs BitNet I2_S `llama-bench` throughput |
 | [`utils/report_embedding_mteb.py`](../utils/report_embedding_mteb.py) | Consolidated CSV/JSON/Markdown report |
 | [`scripts/run_embedding_mteb_benchmark.sh`](../scripts/run_embedding_mteb_benchmark.sh) | End-to-end orchestrator |
@@ -335,13 +331,13 @@ cmake --build build --target llama-embedding llama-bench -j$(nproc)
   --output-root ./eval_results
 ```
 
-##### Full published English suite
+##### Full published multilingual suite
 
 ```bash
 ./scripts/run_embedding_mteb_benchmark.sh \
   --pair 0.6b \
   --stage all \
-  --benchmark "MTEB(eng, v2)" \
+  --benchmark "MTEB(Multilingual, v2)" \
   --download \
   --device cuda:0 \
   --teacher-gguf ./models/harrier-oss-v1-0.6b-f16.gguf \
@@ -357,7 +353,7 @@ Direct Python invocations:
 python utils/eval_mteb_embeddings.py \
   --model microsoft/harrier-oss-v1-0.6b \
   --backend hf --role teacher --device cuda:0 \
-  --benchmark "MTEB(eng, v2)" \
+  --benchmark "MTEB(Multilingual, v2)" \
   --output-dir eval_results/teacher_0.6b
 
 # Student public GGUF quality
@@ -366,7 +362,7 @@ python utils/eval_mteb_embeddings.py \
   --backend gguf --role student \
   --gguf models/bitnet-embedding-0.6b/bitnet-embeddings-0.6b-bf16-i2_s.gguf \
   --build-dir build --threads 8 \
-  --benchmark "MTEB(eng, v2)" \
+  --benchmark "MTEB(Multilingual, v2)" \
   --output-dir eval_results/student_0.6b
 
 # Controlled CPU throughput

@@ -1,0 +1,58 @@
+\begin{table*}[!t]
+\centering
+\small
+\footnotesize
+% \setlength{\tabcolsep}{1.5mm}
+\resizebox{0.95\linewidth}{!}{
+\begin{tabular}{lp{10cm}}
+\toprule
+% \textbf{Models} & {{Arg}} &  {{CQG}} &  {{CQU}} & {{Cli}} & {{FEV}} & {{FiQA}} &  {{Hot}} &  {{SCI}} & {{TRE}} & {{Tou}} & {\textbf{Avg}} \\ 
+Task Name &  Instruction Template \\
+ \midrule
+
+% \textbf{PRISM} & 77.64 & 64.50 & 50.75 & 41.00 & 91.89 & 57.48 & 82.08 & 26.54 & 76.56 & 61.41 & \textbf{62.98} \\
+% \midrule
+% LT \\
+% MP \\
+% MX \\
+ArguAna & Given a claim, find documents that refute the claim. \\
+CQADupstackGamingRetrieval & Given a question, retrieve detailed question descriptions from Stackexchange that are duplicates to the given question.\\
+CQADupstackUnixRetrieval & Given a question, retrieve detailed question descriptions from Stackexchange that are duplicates to the given question. \\
+ClimateFEVER & Given a claim about climate change, retrieve documents that support or refute the claim. \\
+FEVERHardNegatives & Given a claim, retrieve documents that support or refute the claim \\
+FiQA2018 & Given a financial question, retrieve user replies that best answer the question.\\
+HotpotQAHardNegatives & Given a multi-hop question, retrieve documents that can help answer the question \\
+SCIDOCS & Given a scientific paper title, retrieve paper abstracts that are cited by the given paper. \\
+TRECCOVID & Given a query on COVID-19, retrieve documents that answer the query. \\
+Touche2020Retrieval.v3 & Given a question, retrieve detailed and persuasive arguments that answer the question \\
+STS* & Retrieve semantically similar text.\\
+SummEvalSummarization.v2 & Given a news summary, retrieve other semantically similar summaries. \\
+AmazonCounterfactualClassification & Classify a given Amazon customer review text as either counterfactual or not-counterfactual. \\
+Banking77Classification & Given a online banking query, find the corresponding intents. \\
+ImdbClassification & Classify the sentiment expressed in the given movie review text from the IMDB dataset. \\
+MTOPDomainClassification & Classify the intent domain of the given utterance in task-oriented conversation. \\
+MassiveIntentClassification & Given a user utterance as query, find the user intents. \\
+MassiveScenarioClassification & Given a user utterance as query, find the user scenarios. \\
+ToxicConversationsClassification & Classify the given comments as either toxic or not toxic. \\
+TweetSentimentExtractionClassification & Classify the sentiment of a given tweet as either positive, negative, or neutral. \\
+ArXivHierarchicalClusteringP2P & Identify the main and secondary category of Arxiv papers based on the titles and abstracts. \\
+ArXivHierarchicalClusteringS2S & Identify the main and secondary category of Arxiv papers based on the titles.\\
+BiorxivClusteringP2P.v2 & Identify the main category of Biorxiv papers based on the titles and abstracts.\\
+MedrxivClusteringP2P.v2 & Identify the main category of Medrxiv papers based on the titles and abstracts.\\
+MedrxivClusteringS2S.v2 & Identify the main category of Medrxiv papers based on the titles. \\
+StackExchangeClustering.v2 & Identify the topic or theme of StackExchange posts based on the titles. \\
+StackExchangeClusteringP2P.v2 & Identify the topic or theme of StackExchange posts based on the given paragraphs. \\
+TwentyNewsgroupsClustering.v2 & Identify the topic or theme of the given news articles \\
+SprintDuplicateQuestions & Retrieve duplicate questions from Sprint forum. \\
+TwitterSemEval2015 & Retrieve tweets that are semantically similar to the given tweet. \\
+TwitterURLCorpus & Retrieve tweets that are semantically similar to the given tweet. \\
+AskUbuntuDupQuestions & Retrieve duplicate questions from AskUbuntu forum. \\
+MindSmallReranking & Retrieve relevant news articles based on user browsing history. \\
+
+
+\bottomrule
+\end{tabular}
+}
+\caption{Task instructions for MMTEB.} 
+\label{tab:app_instr}
+\end{table*}
