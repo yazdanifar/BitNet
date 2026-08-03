@@ -3,19 +3,17 @@
 #   python3 -m venv .venv-eval && source .venv-eval/bin/activate
 #   pip install -U pip
 #   pip install -r requirements-eval.txt
-#
-# Exact pins keep MTEB result/cache APIs and scoring behavior reproducible.
 
-mteb==2.2.0
-sentence-transformers==3.4.0
-transformers==4.51.0
-torch==2.2.0
-accelerate==0.33.0
-safetensors==0.4.0
-numpy==1.26.0
-pandas==2.0.0
-tqdm==4.66.0
-huggingface_hub==0.24.0
-psutil==5.9.0
-datasets==2.20.0
-gguf==0.10.0
+mteb
+sentence-transformers
+transformers
+torch
+accelerate
+safetensors
+numpy
+pandas
+tqdm
+huggingface_hub
+psutil
+datasets
+gguf
