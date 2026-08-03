@@ -274,7 +274,7 @@ run_speed() {
     [[ -n "$STUDENT_HF" && -d "$STUDENT_HF" ]] || fail \
       "--convert needs a local BitNet safetensors dir via --student-hf"
     TEACHER_GGUF="${TEACHER_GGUF:-${MODELS_DIR}/${TEACHER_ID##*/}-f16.gguf}"
-    STUDENT_GGUF="${STUDENT_GGUF:-${MODELS_DIR}/${STUDENT_ID##*/}-i2_s.gguf}"
+    STUDENT_GGUF="${STUDENT_GGUF:-${MODELS_DIR}/${STUDENT_ID##*/}/${STUDENT_GGUF_NAME}}"
     speed_args+=(--convert --teacher-hf-dir "$TEACHER_HF" --student-hf-dir "$STUDENT_HF")
     if [[ "$OVERWRITE" -eq 1 ]]; then
       speed_args+=(--overwrite-gguf)
