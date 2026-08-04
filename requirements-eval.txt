@@ -1,8 +1,11 @@
 # Evaluation dependencies for teacher/student MTEB reproduction.
-# Install into a dedicated venv:
+# Install into a dedicated venv (from the BitNet repo root):
 #   python3 -m venv .venv-eval && source .venv-eval/bin/activate
 #   pip install -U pip
 #   pip install -r requirements-eval.txt
+#
+# Use BitNet's vendored gguf-py (not PyPI `gguf`): PyPI lacks I2_S (type 36),
+# which breaks GGUF metadata inspection for BitNet embedding models.
 
 mteb
 sentence-transformers
@@ -16,4 +19,4 @@ tqdm
 huggingface_hub
 psutil
 datasets
-gguf
+-e ./3rdparty/llama.cpp/gguf-py

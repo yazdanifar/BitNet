@@ -274,7 +274,7 @@ This repository now ships a harness to reproduce **task-wise MTEB quality**, **p
 
 | Script | Purpose |
 |---|---|
-| [`requirements-eval.txt`](../requirements-eval.txt) | Pinned evaluation Python deps (`mteb`, SentenceTransformers, …) |
+| [`requirements-eval.txt`](../requirements-eval.txt) | Eval Python deps (`mteb`, SentenceTransformers, vendored `gguf-py` with I2_S) |
 | [`utils/eval_mteb_embeddings.py`](../utils/eval_mteb_embeddings.py) | MTEB(Multilingual, v2) quality + per-task timing |
 | [`utils/benchmark_embedding_speed.py`](../utils/benchmark_embedding_speed.py) | Harrier F16 vs BitNet I2_S `llama-bench` throughput |
 | [`utils/report_embedding_mteb.py`](../utils/report_embedding_mteb.py) | Consolidated CSV/JSON/Markdown report |
@@ -298,6 +298,8 @@ This repository now ships a harness to reproduce **task-wise MTEB quality**, **p
 
 ```bash
 # 1) Eval Python env
+# requirements-eval.txt installs BitNet's vendored gguf-py (I2_S support);
+# do not replace it with PyPI `gguf`, which cannot read BitNet I2_S GGUFs.
 python3 -m venv .venv-eval
 source .venv-eval/bin/activate
 pip install -U pip

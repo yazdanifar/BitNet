@@ -41,16 +41,18 @@ MODEL_PAIRS: Dict[str, Dict[str, str]] = {
 # Published MTEB suite used for the main teacher/student quality comparison.
 DEFAULT_BENCHMARK = "MTEB(Multilingual, v2)"
 
-# Small verification subset referenced in docs/bitnet-embeddings-i2s-guide.md §3.4.
+# Smoke-test subset for --quick (docs/bitnet-embeddings-i2s-guide.md §3.4).
+# Prefer current MTEB *.v2 task IDs where they supersede older names; full-suite
+# runs still use get_benchmark("MTEB(Multilingual, v2)") task IDs as published.
 QUICK_TASKS: Tuple[str, ...] = (
     "BornholmBitextMining",
-    "FinancialPhrasebankClassification",
+    "FinancialPhrasebankClassification.v2",
     "KorHateSpeechMLClassification",
-    "KorSarcasmClassification",
-    "PoemSentimentClassification",
+    "KorSarcasmClassification.v2",
+    "PoemSentimentClassification.v2",
     "SICK-R",
     "STS17",
-    "STSBenchmark",
+    "STSBenchmark.v2",
 )
 
 # Category means from docs/bitembed/extra/multilingual_mmteb.tex (Multilingual MMTEB).
