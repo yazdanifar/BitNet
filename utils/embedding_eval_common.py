@@ -16,7 +16,6 @@ from pathlib import Path
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_PROMPTS_PATH = REPO_ROOT / "assets" / "mteb_v2_eval_prompts.json"
 
 # Canonical teacher/student pairs matching the public model cards.
 MODEL_PAIRS: Dict[str, Dict[str, str]] = {
@@ -41,9 +40,120 @@ MODEL_PAIRS: Dict[str, Dict[str, str]] = {
 # Published MTEB suite used for the main teacher/student quality comparison.
 DEFAULT_BENCHMARK = "MTEB(Multilingual, v2)"
 
+
+def paired_teacher_hub_id(model_id: Optional[str]) -> Optional[str]:
+    """Map a student/teacher id or local dir name to the paired Harrier hub id."""
+    if not model_id:
+        return None
+    raw = str(model_id)
+    name = Path(raw).name
+    for pair in MODEL_PAIRS.values():
+        teacher = pair["teacher_hf"]
+        student = pair["student_hf"]
+        if raw in {teacher, student}:
+            return teacher
+        if name in {teacher.split("/")[-1], student.split("/")[-1]}:
+            return teacher
+    return None
+
+
+def harrier_registry_settings(teacher_hub_id: Optional[str] = None) -> Dict[str, Any]:
+    """Loader kwargs + max_tokens from the MTEB Harrier ModelMeta (`mteb run`)."""
+    import mteb
+
+    hub = teacher_hub_id or "microsoft/harrier-oss-v1-0.6b"
+    meta = mteb.get_model_meta(hub)
+    kwargs = dict(meta.loader_kwargs or {})
+    return {
+        "hub_id": meta.name,
+        "prompts_dict": dict(kwargs.get("prompts_dict") or {}),
+        "apply_instruction_to_passages": bool(
+            kwargs.get("apply_instruction_to_passages", True)
+        ),
+        "instruction_template": kwargs.get("instruction_template"),
+        "max_tokens": getattr(meta, "max_tokens", None),
+    }
+
+
+def mteb_harrier_get_instruction(
+    task_metadata: Any,
+    prompt_type: Any,
+    prompts_dict: Mapping[str, str],
+) -> Any:
+    """Mirror ``AbsEncoder.get_instruction`` used by InstructSentenceTransformerModel."""
+    prompt = getattr(task_metadata, "prompt", None)
+    name = getattr(task_metadata, "name", None)
+    task_type = getattr(task_metadata, "type", None)
+    pt_value = getattr(prompt_type, "value", prompt_type) if prompt_type else None
+    if prompts_dict and name in prompts_dict:
+        prompt = prompts_dict[name]
+    elif prompts_dict and task_type in prompts_dict:
+        prompt = prompts_dict[task_type]
+    elif prompts_dict and prompt_type and pt_value in prompts_dict:
+        prompt = prompts_dict[pt_value]
+
+    if isinstance(prompt, dict) and prompt_type:
+        if prompt.get(pt_value):
+            return prompt[pt_value]
+        return ""
+    if prompt:
+        return prompt
+    if not name:
+        return ""
+    from mteb.get_tasks import get_task
+
+    return getattr(get_task(task_name=name), "abstask_prompt", "") or ""
+
+
+def harrier_st_prompt(
+    task_metadata: Any,
+    prompt_type: Any,
+    *,
+    settings: Mapping[str, Any],
+) -> Optional[str]:
+    """The ``prompt=`` string Harrier's MTEB loader passes to SentenceTransformer.encode."""
+    from mteb.types import PromptType
+
+    if task_metadata is None:
+        return None
+
+    instruction = mteb_harrier_get_instruction(
+        task_metadata,
+        prompt_type,
+        settings.get("prompts_dict") or {},
+    )
+    template = settings.get("instruction_template")
+    if template and instruction:
+        if isinstance(template, str):
+            prefix = template.format(instruction=instruction)
+        else:
+            prefix = template(instruction, prompt_type)
+    else:
+        prefix = instruction
+
+    apply_to_passages = bool(settings.get("apply_instruction_to_passages", True))
+    if not apply_to_passages and prompt_type == PromptType.document:
+        return None
+    return prefix or None
+
+
+def apply_harrier_st_prompt(
+    texts: Sequence[str],
+    task_metadata: Any,
+    prompt_type: Any,
+    *,
+    settings: Mapping[str, Any],
+) -> List[str]:
+    """Prefix texts the same way ``SentenceTransformer.encode(prompt=...)`` does."""
+    prefix = harrier_st_prompt(task_metadata, prompt_type, settings=settings)
+    if not prefix:
+        return list(texts)
+    return [f"{prefix}{t}" for t in texts]
+
+
 # Smoke-test subset for --quick (docs/bitnet-embeddings-i2s-guide.md §3.4).
-# Prefer current MTEB *.v2 task IDs where they supersede older names; full-suite
-# runs still use get_benchmark("MTEB(Multilingual, v2)") task IDs as published.
+# Prefer *.v2 task IDs when they exist; STSBenchmark has no .v2 alias in mteb
+# 2.12.x (bitembed). Full-suite runs still use get_benchmark(...).
 QUICK_TASKS: Tuple[str, ...] = (
     "BornholmBitextMining",
     "FinancialPhrasebankClassification.v2",
@@ -52,8 +162,24 @@ QUICK_TASKS: Tuple[str, ...] = (
     "PoemSentimentClassification.v2",
     "SICK-R",
     "STS17",
-    "STSBenchmark.v2",
+    "STSBenchmark",
 )
+
+# Persian fas suite matching mteb-customized `mteb run -t ... -l fas`.
+# Alias: --tasks fas (implies languages=fas when --languages is omitted).
+FAS_EVAL_TASKS: Tuple[str, ...] = (
+    "Farsick",
+    "WikipediaRetrievalMultilingual",
+    "MassiveIntentClassification",
+    "MassiveScenarioClassification",
+    "MultilingualSentimentClassification",
+    "FarsTail",
+    "MIRACLReranking",
+    "WikipediaRerankingMultilingual",
+    "MIRACLRetrievalHardNegatives",
+    "NeuCLIR2023RetrievalHardNegatives",
+)
+FAS_EVAL_LANGUAGES: Tuple[str, ...] = ("fas",)
 
 # Category means from docs/bitembed/extra/multilingual_mmteb.tex (Multilingual MMTEB).
 PUBLISHED_REFERENCE: Dict[str, Dict[str, Dict[str, float]]] = {
@@ -288,44 +414,15 @@ def build_run_manifest(
     return manifest
 
 
-def load_task_prompts(path: Path | str = DEFAULT_PROMPTS_PATH) -> Dict[str, str]:
-    path = Path(path)
-    if not path.exists():
-        raise FileNotFoundError(
-            f"Task prompt file not found: {path}. Expected assets/mteb_v2_eval_prompts.json "
-            "from the BitNet / Harrier model cards."
-        )
-    data = json.loads(path.read_text())
-    if not isinstance(data, dict):
-        raise ValueError(f"Prompt file must be a JSON object: {path}")
-    return {str(k): str(v) for k, v in data.items()}
-
-
-def resolve_task_instruction(prompts: Mapping[str, str], task_name: Optional[str]) -> Optional[str]:
-    if not task_name:
-        return None
-    candidates = [
-        task_name,
-        f"{task_name}-query",
-        task_name.replace(".v2", ""),
-        f"{task_name.replace('.v2', '')}-query",
-    ]
-    for key in candidates:
-        if key in prompts:
-            return prompts[key]
-    # Soft fallback: case-insensitive match
-    lower = {k.lower(): v for k, v in prompts.items()}
-    for key in candidates:
-        if key.lower() in lower:
-            return lower[key.lower()]
-    return None
-
-
 def format_instruct_query(instruction: str, text: str) -> str:
-    """Qwen3 / Harrier / BitNet query formatting."""
+    """Qwen3 / Harrier / BitNet query formatting.
+
+    Matches Harrier ``instruction_template`` + SentenceTransformer ``prompt=``
+    concatenation: ``Instruct: …\\nQuery:`` with the text appended directly
+    (no space after ``Query:``).
+    """
     instruction = instruction.strip()
-    # Keep a space after 'Query:' to match Harrier sentence-transformers configs.
-    return f"Instruct: {instruction}\nQuery: {text}"
+    return f"Instruct: {instruction}\nQuery:{text}"
 
 
 def should_apply_query_instruction(
@@ -356,39 +453,20 @@ def should_apply_query_instruction(
     return False
 
 
-def apply_prompts_to_texts(
-    texts: Sequence[str],
-    *,
-    prompts: Mapping[str, str],
-    task_name: Optional[str] = None,
-    prompt_type: Any = None,
-    prompt_name: Optional[str] = None,
-    instruction_override: Optional[str] = None,
-    is_query: Optional[bool] = None,
-) -> List[str]:
-    if should_apply_query_instruction(
-        prompt_type=prompt_type, prompt_name=prompt_name, is_query=is_query
-    ):
-        instruction = instruction_override or resolve_task_instruction(prompts, task_name)
-        if not instruction:
-            raise KeyError(
-                f"No official instruction found for query-side task {task_name!r}; "
-                "add it to the prompt file instead of using a generic fallback."
-            )
-        return [format_instruct_query(instruction, t) for t in texts]
-
-    # No prompt_type/prompt_name/is_query at all: mteb v2 always passes an
-    # explicit PromptType.query/document for corpus/query tasks (Retrieval,
-    # Reranking), so this means a symmetric task (Classification, Clustering,
-    # STS, etc.) with no query/document split to violate. Apply the task's
-    # instruction uniformly; unlike the query-side case, a missing
-    # instruction here is not an error since most symmetric tasks lack one.
-    if prompt_type is None and prompt_name is None and is_query is None:
-        instruction = instruction_override or resolve_task_instruction(prompts, task_name)
-        if instruction:
-            return [format_instruct_query(instruction, t) for t in texts]
-
-    return list(texts)
+def expand_task_names(tasks: Optional[Sequence[str]]) -> Optional[List[str]]:
+    """Expand aliases such as ``fas`` into concrete MTEB task names."""
+    if not tasks:
+        return None
+    expanded: List[str] = []
+    for name in tasks:
+        key = str(name).strip()
+        if not key:
+            continue
+        if key.lower() == "fas":
+            expanded.extend(FAS_EVAL_TASKS)
+        else:
+            expanded.append(key)
+    return expanded or None
 
 
 def write_json(path: Path, obj: Any) -> None:
@@ -429,8 +507,24 @@ def find_binary(name: str, build_dir: Path) -> Path:
     )
 
 
+# llama.cpp / GGUF pooling_type enum (see llama.h LLAMA_POOLING_TYPE_*).
+_POOLING_TYPE_NAMES: Dict[int, str] = {
+    0: "none",
+    1: "mean",
+    2: "cls",
+    3: "last",
+    4: "rank",
+}
+EXPECTED_BITNET_POOLING = "last"
+EXPECTED_BITNET_POOLING_ID = 3
+
+
 def validate_gguf_pooling_metadata(gguf_path: Path) -> Dict[str, Any]:
-    """Best-effort check that embedding GGUF has last-token pooling metadata."""
+    """Best-effort check that embedding GGUF has last-token pooling metadata.
+
+    Public microsoft/bitnet-embedding-* I2_S GGUFs were historically published with
+    MEAN (1) baked in; BitNet/Harrier quality eval must override to LAST (3).
+    """
     info: Dict[str, Any] = {"path": str(gguf_path), "exists": gguf_path.exists()}
     if not gguf_path.exists():
         return info
@@ -438,20 +532,49 @@ def validate_gguf_pooling_metadata(gguf_path: Path) -> Dict[str, Any]:
         from gguf import GGUFReader
 
         reader = GGUFReader(str(gguf_path))
-        kv = {k: reader.fields[k].parts[-1][0] if reader.fields[k].parts else None for k in reader.fields}
-        # Field access differs across gguf versions; keep soft.
         info["n_tensors"] = len(reader.tensors)
-        pooling = None
+        pooling_raw = None
+        pooling_key = None
+        context_length = None
         for key in reader.fields:
             lk = str(key).lower()
-            if "pooling" in lk:
+            if context_length is None and lk.endswith("context_length"):
                 field = reader.fields[key]
                 try:
-                    pooling = field.parts[field.data[0]] if field.data else None
+                    raw = field.parts[field.data[0]] if field.data else None
+                    context_length = int(raw[0]) if hasattr(raw, "__len__") else int(raw)
                 except Exception:
-                    pooling = str(field)
-        info["pooling_field"] = pooling
+                    context_length = None
+            if "pooling" in lk and pooling_raw is None:
+                field = reader.fields[key]
+                pooling_key = str(key)
+                try:
+                    pooling_raw = field.parts[field.data[0]] if field.data else None
+                except Exception:
+                    pooling_raw = str(field)
+        pooling_id: Optional[int] = None
+        if pooling_raw is not None:
+            try:
+                pooling_id = int(pooling_raw[0]) if hasattr(pooling_raw, "__len__") else int(pooling_raw)
+            except Exception:
+                pooling_id = None
+        info["pooling_field"] = pooling_raw
+        info["pooling_key"] = pooling_key
+        info["pooling_type_id"] = pooling_id
+        info["pooling_type"] = _POOLING_TYPE_NAMES.get(pooling_id) if pooling_id is not None else None
+        info["context_length"] = context_length
         info["size_bytes"] = gguf_path.stat().st_size
+        if pooling_id is None:
+            info["warning"] = (
+                "GGUF has no pooling_type metadata; eval should pass --pooling last "
+                "for BitNet/Harrier last-token embeddings."
+            )
+        elif pooling_id != EXPECTED_BITNET_POOLING_ID:
+            info["warning"] = (
+                f"GGUF pooling_type={info['pooling_type']} ({pooling_id}); "
+                f"BitNet/Harrier expect last ({EXPECTED_BITNET_POOLING_ID}). "
+                "Quality eval overrides with --pooling last."
+            )
     except Exception as exc:
         info["warning"] = f"Could not inspect GGUF metadata: {exc}"
         info["size_bytes"] = gguf_path.stat().st_size

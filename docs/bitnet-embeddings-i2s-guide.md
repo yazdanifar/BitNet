@@ -279,14 +279,14 @@ This repository now ships a harness to reproduce **task-wise MTEB quality**, **p
 | [`utils/benchmark_embedding_speed.py`](../utils/benchmark_embedding_speed.py) | Harrier F16 vs BitNet I2_S `llama-bench` throughput |
 | [`utils/report_embedding_mteb.py`](../utils/report_embedding_mteb.py) | Consolidated CSV/JSON/Markdown report |
 | [`scripts/run_embedding_mteb_benchmark.sh`](../scripts/run_embedding_mteb_benchmark.sh) | End-to-end orchestrator |
-| [`assets/mteb_v2_eval_prompts.json`](../assets/mteb_v2_eval_prompts.json) | Official task instructions from the model cards |
 
 **Important public-artifact note:** Hugging Face currently publishes **Harrier teachers as safetensors** and **BitNet students as I2_S GGUF only**. The harness therefore evaluates:
 
-- Teacher quality via SentenceTransformers / HF (`microsoft/harrier-oss-v1-*`)
-- Student quality via `llama-embedding` on the public I2_S GGUF (`microsoft/bitnet-embedding-*`)
+- Teacher quality via `mteb.get_model()` / HF (`microsoft/harrier-oss-v1-*`), matching `mteb run`
+- Student quality via `llama-embedding` on the public I2_S GGUF (`microsoft/bitnet-embedding-*`), using the same MTEB Harrier registry prompts as the teacher
 - Optional student HF quality if you have a private/local safetensors dump (`--student-hf`)
 
+**Pooling caveat (fixed in this harness):** BitNet/Harrier use **last-token (EOS)** pooling. Some public `bitnet-embedding-*` I2_S GGUFs were published with `pooling_type=MEAN` (1) in metadata. `utils/eval_mteb_embeddings.py` always passes `llama-embedding --pooling last` (override with `--pooling` if needed). When converting locally, include a sentence-transformers `1_Pooling/config.json` with `pooling_mode_lasttoken: true` so LAST is written into the GGUF; otherwise the converter still defaults to MEAN.
 **Metric interpretation (do not conflate these):**
 
 1. **MTEB quality scores** — task main metrics / category means.
@@ -375,6 +375,46 @@ python utils/benchmark_embedding_speed.py \
   --build-dir build --threads 8 \
   --output-dir eval_results/speed_0.6b
 ```
+
+##### Persian fas suite (mteb-customized parity)
+
+Matches the Persian task list used with `mteb run -t … -l fas` in mteb-customized. Public BitNet students still use the GGUF backend (no safetensors on Hub).
+
+Evaluate all four canonical models (Harrier 0.6b/270m teachers + BitNet 0.6b/270m students). The script sets `HF_HOME=/home/farnaz.babalou/hf_cache` by default:
+
+```bash
+./scripts/run_fas_mteb_four_models.sh --device cuda:0 --threads 8
+# optional: --only teachers|students|0.6b|270m|0.6b-teacher|0.6b-student|270m-teacher|270m-student
+# optional: --skip-missing   # skip student if GGUF not downloaded yet
+```
+
+Reuse the shared Hugging Face dataset cache to avoid re-downloads when invoking `eval_mteb_embeddings.py` directly:
+
+```bash
+export HF_HOME=/home/farnaz.babalou/hf_cache
+```
+
+Or run models individually:
+
+```bash
+# Student GGUF on the fas suite
+python utils/eval_mteb_embeddings.py \
+  --model microsoft/bitnet-embedding-0.6b \
+  --backend gguf --role student \
+  --gguf models/bitnet-embedding-0.6b/bitnet-embeddings-0.6b-bf16-i2_s.gguf \
+  --build-dir build --threads 8 \
+  --tasks fas --languages fas \
+  --output-dir eval_results/fas_student_0.6b
+
+# Teacher HF on the same suite
+python utils/eval_mteb_embeddings.py \
+  --model microsoft/harrier-oss-v1-0.6b \
+  --backend hf --role teacher --device cuda:0 \
+  --tasks fas --languages fas \
+  --output-dir eval_results/fas_teacher_0.6b
+```
+
+`--tasks fas` expands to Farsick, WikipediaRetrievalMultilingual, MassiveIntentClassification, MassiveScenarioClassification, MultilingualSentimentClassification, FarsTail, MIRACLReranking, WikipediaRerankingMultilingual, MIRACLRetrievalHardNegatives, and NeuCLIR2023RetrievalHardNegatives. If `--languages` is omitted with `--tasks fas`, the harness defaults to `fas`.
 
 ##### Output layout
 
@@ -633,8 +673,9 @@ Different versions of `transformers` and `pytorch` could cause negligible but no
 
 **3. What pooling strategy does this model use?**
 
-The model uses **last-token pooling** — the embedding of the last non-padding token is used as the sentence representation.
-The embedding is then L2-normalized.
+The model uses **last-token pooling** — the embedding of the last non-padding token (EOS) is used as the sentence representation, then L2-normalized.
+
+If a GGUF reports `pooling_type=MEAN`, override at inference with `llama-embedding --pooling last`. The MTEB harness does this by default. To bake LAST into a new GGUF, convert from a checkpoint that includes `1_Pooling/config.json` with `pooling_mode_lasttoken: true`.
 
 ---
 

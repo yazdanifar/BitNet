@@ -24,7 +24,6 @@ THREADS=8
 MODELS_DIR="${ROOT}/models"
 OUTPUT_ROOT="${ROOT}/eval_results"
 BUILD_DIR="${ROOT}/build"
-PROMPTS="${ROOT}/assets/mteb_v2_eval_prompts.json"
 BENCHMARK="MTEB(Multilingual, v2)"
 TEACHER_GGUF=""
 STUDENT_GGUF=""
@@ -171,10 +170,8 @@ resolve_defaults() {
 
 run_quality() {
   check_python_deps
-  [[ -f "$PROMPTS" ]] || fail "Missing prompts file: $PROMPTS"
 
   local common_args=(
-    --prompts "$PROMPTS"
     --benchmark "$BENCHMARK"
     --batch-size "$BATCH_SIZE"
   )
