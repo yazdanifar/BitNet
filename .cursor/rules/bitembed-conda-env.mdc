@@ -1,0 +1,30 @@
+---
+description: Use the bitembed conda environment for all Python execution in this project
+alwaysApply: true
+---
+
+# BitEmbed Conda Environment
+
+When running any Python code, scripts, or commands in this project, always use the `bitembed` conda environment.
+
+## Required
+
+- Activate before Python work: `conda activate bitembed`
+- Prefer explicit interpreters when needed: `/home/shared/miniconda3/envs/bitembed/bin/python`
+- Do not use `base`, system Python, or other conda envs (e.g. `bitnet`, `mteb`, `sbert`) unless the user explicitly asks
+
+## Examples
+
+```bash
+# ✅ GOOD
+conda activate bitembed
+python utils/eval_mteb_embeddings.py --help
+
+# ✅ GOOD (non-interactive / one-shot)
+/home/shared/miniconda3/envs/bitembed/bin/python path/to/script.py
+
+# ❌ BAD
+python script.py          # may use base/system Python
+conda activate bitnet     # old env; use bitembed for this repo
+conda activate mteb       # wrong env for this repo
+```

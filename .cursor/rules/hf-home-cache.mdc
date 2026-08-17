@@ -1,0 +1,32 @@
+---
+description: Use HF_HOME=/home/farnaz.babalou/hf_cache for Hugging Face cache in this project
+alwaysApply: true
+---
+
+# Hugging Face Home (HF_HOME)
+
+When running any command that downloads, loads, or caches Hugging Face models/datasets/tokenizers in this project, set:
+
+```bash
+export HF_HOME=/home/farnaz.babalou/hf_cache
+```
+
+## Required
+
+- Export `HF_HOME` before Python/HF work in the same shell session
+- Prefer one-shot env prefix when running a single command
+- Do not rely on the default `~/.cache/huggingface` unless the user explicitly asks
+
+## Examples
+
+```bash
+# ✅ GOOD
+export HF_HOME=/home/farnaz.babalou/hf_cache
+python utils/eval_mteb_embeddings.py --help
+
+# ✅ GOOD (one-shot)
+HF_HOME=/home/farnaz.babalou/hf_cache python path/to/script.py
+
+# ❌ BAD
+python script.py   # may use ~/.cache/huggingface
+```
